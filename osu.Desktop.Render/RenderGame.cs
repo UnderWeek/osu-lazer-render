@@ -228,6 +228,7 @@ namespace osu.Desktop.Render
                 rank = si.Rank.ToString(),
                 date = si.Date.ToString("u"),
                 length_ms = bi?.Length ?? 0,
+                background = bi?.Metadata.BackgroundFile is { Length: > 0 } bg && Session.BeatmapFiles.TryGetValue(bg, out string? bgPath) ? bgPath : null,
                 statistics = si.Statistics.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
             };
             Console.WriteLine("OSU_RENDER_INFO:" + System.Text.Json.JsonSerializer.Serialize(info));
