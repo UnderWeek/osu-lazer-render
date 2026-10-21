@@ -100,12 +100,18 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CodeAnalysis", "CodeAnalysi
 		CodeAnalysis\osu.globalconfig = CodeAnalysis\osu.globalconfig
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "osu.Desktop.Render", "osu.Desktop.Render\osu.Desktop.Render.csproj", "{CCFAF93D-4A41-4E82-AB99-7D1256735F47}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CCFAF93D-4A41-4E82-AB99-7D1256735F47}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CCFAF93D-4A41-4E82-AB99-7D1256735F47}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CCFAF93D-4A41-4E82-AB99-7D1256735F47}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CCFAF93D-4A41-4E82-AB99-7D1256735F47}.Release|Any CPU.Build.0 = Release|Any CPU
 		{2A66DD92-ADB1-4994-89E2-C94E04ACDA0D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{2A66DD92-ADB1-4994-89E2-C94E04ACDA0D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2A66DD92-ADB1-4994-89E2-C94E04ACDA0D}.Release|Any CPU.ActiveCfg = Release|Any CPU

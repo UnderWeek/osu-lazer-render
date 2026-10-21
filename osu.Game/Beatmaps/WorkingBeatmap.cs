@@ -109,9 +109,15 @@ namespace osu.Game.Beatmaps
 
         public virtual bool TrackLoaded => track != null;
 
+        /// <summary>
+        /// Optional hook (used by the offline replay renderer) which can supply a substitute track, e.g. a deterministic frame-stepped one.
+        /// The argument is the beatmap track length in milliseconds (including the usual excess).
+        /// </summary>
+        public static Func<double, Track> TrackOverrideFactory;
+
         public Track LoadTrack()
         {
-            track = GetBeatmapTrack() ?? GetVirtualTrack(1000);
+            track = TrackOverrideFactory?.Invoke((BeatmapInfo?.Length ?? 0) + 1000) ?? GetBeatmapTrack() ?? GetVirtualTrack(1000);
 
             // the track may have changed, recycle the current waveform.
             waveform?.Dispose();
