@@ -22,23 +22,8 @@ namespace osu.Desktop.Render
 
         private static string f(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
 
-        private string ffprobePath()
-        {
-            string? dir = Path.GetDirectoryName(o.FfmpegPath);
-            string candidate = dir != null ? Path.Combine(dir, "ffprobe") : "ffprobe";
-            return File.Exists(candidate) ? candidate : "ffprobe";
-        }
-
-        private double probeDuration(string input)
-        {
-            var psi = new ProcessStartInfo(ffprobePath()) { RedirectStandardOutput = true, UseShellExecute = false };
-            foreach (string a in new[] { "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", input })
-                psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi)!;
-            string text = p.StandardOutput.ReadToEnd().Trim();
-            p.WaitForExit();
-            return double.Parse(text, CultureInfo.InvariantCulture);
-        }
+        private double probeDuration(string input) =>
+            MediaProbe.Duration(o.FfmpegPath, input) ?? throw new RenderException($"Could not determine the duration of {input}");
 
         public string BuildFilter(double duration, string? image)
         {

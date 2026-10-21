@@ -19,6 +19,7 @@ from PySide6.QtGui import QDesktopServices, QImage
 
 ROOT = Path(os.environ.get("OSU_RENDER_ROOT") or Path(__file__).resolve().parent.parent)
 RENDER_SH = ROOT / "render.sh"
+USER_OSU_DIR = Path.home() / "Library" / "Application Support" / "osu"  # the user's real data dir: strictly read-only
 SETTINGS_INI = ROOT / "render-settings.ini"  # the user's own file (untracked)
 DEFAULT_INI = ROOT / "render-settings.default.ini"  # pristine defaults (tracked, never written)
 
@@ -151,6 +152,16 @@ def kill_tree(pid: int):
                 pass
 
 
+def inside_user_osu(path) -> bool:
+    """True if the path is the user's osu! data directory or inside it (compared case-insensitively, symlinks resolved)."""
+    try:
+        p = Path(path).expanduser().resolve()
+        d = USER_OSU_DIR.resolve()
+    except OSError:
+        return False
+    return p == d or str(p).lower().startswith(str(d).lower() + os.sep)
+
+
 def fmt_time(seconds: float) -> str:
     s = int(max(0, seconds))
     return f"{s // 60}:{s % 60:02d}"
@@ -193,6 +204,8 @@ class Backend(QObject):
         self._total = 1.0
         self._t0 = 0.0
         self._start_offset = 0.0
+        self._first_game = None
+        self._is_preview = False
         self._helpers: list[QProcess] = []
         self._output = ""
         self._tmp = Path(tempfile.mkdtemp(prefix="osu-render-gui-"))
@@ -264,6 +277,8 @@ class Backend(QObject):
         return self._output
 
     def _set_output(self, v):
+        if v and self._refuse_output(v):
+            return
         if v != self._output:
             self._output = v
             self.outputPathChanged.emit()
@@ -412,9 +427,18 @@ class Backend(QObject):
 
     @Slot(result=str)
     def defaultOutput(self):
+        """Next to the replay, except when the replay lives in the osu! data dir: then ~/Movies/osu-lazer-render."""
         if not self._replay_path:
-            return str(Path.home() / "render.mp4")
+            return str(Path.home() / "Movies" / "osu-lazer-render" / "render.mp4")
+        if inside_user_osu(self._replay_path):
+            return str(Path.home() / "Movies" / "osu-lazer-render" / (Path(self._replay_path).stem + ".mp4"))
         return str(Path(self._replay_path).with_suffix(".mp4"))
+
+    def _refuse_output(self, out) -> bool:
+        if inside_user_osu(out):
+            self.toast.emit("Нельзя сохранять в папку данных osu! — выберите другое место", "error", "", "")
+            return True
+        return False
 
     @Slot(str)
     def revealFile(self, path):
@@ -459,13 +483,15 @@ class Backend(QObject):
         return args
 
     def _estimated_total(self, limit):
-        if limit is not None:
-            return limit
+        """Total span of GAME time (ms of the beatmap timeline) the progress is measured against.
+        Game time advances `rate` times faster than video time (DT/HT/custom rates), and the playable length
+        (BeatmapInfo.Length) is not the render length, so the end of the replay is used."""
         info = self._replay_info
-        if info:
-            mods = info.get("mods", [])
-            rate = 1.5 if "DT" in mods or "NC" in mods else (0.75 if "HT" in mods or "DC" in mods else 1.0)
-            return max(1.0, info["length_ms"] / 1000.0 / rate + 2.0)
+        rate = float(info.get("rate", 1.0)) if info else 1.0
+        if limit is not None:
+            return limit * rate
+        if info and info.get("replay_end_ms"):
+            return float(info["replay_end_ms"]) / 1000.0 + 2.0
         return 120.0
 
     # ------------------------------------------------------------------ preview / render
@@ -494,6 +520,9 @@ class Backend(QObject):
         if not self._can_start():
             return
         out = out.strip() or self.defaultOutput()
+        if self._refuse_output(out):
+            return
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
         args = [self._replay_path, "-o", out] + self.settings_args(False)
         self._start_offset = 0.0
         self._run("render", args, None, out)
@@ -503,6 +532,8 @@ class Backend(QObject):
         self._proc_out = out
         self._buf = ""
         self._total = self._estimated_total(limit)
+        self._first_game = None
+        self._is_preview = limit is not None
         self._progress = 0.0
         self._eta = ""
         self._status = "Запуск…"
@@ -542,7 +573,10 @@ class Backend(QObject):
             if m and "video," in line:
                 game = float(m.group(1))
                 fps = re.search(r"([\d.]+) fps", line)
-                done = (game - self._start_offset) / max(0.001, self._total) if self._run_kind == "preview" else game / max(0.001, self._total)
+                if self._first_game is None:
+                    self._first_game = game
+                span = self._total if self._is_preview else self._total - self._first_game
+                done = (game - self._first_game) / max(0.001, span)
                 self._set_progress(done * 0.94, f"{'Предпросмотр' if self._run_kind == 'preview' else 'Рендер'}: игровое время {game:.1f} с, {fps.group(1) if fps else '?'} fps")
                 continue
             self._log.append(line)

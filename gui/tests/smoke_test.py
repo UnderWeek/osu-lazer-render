@@ -112,6 +112,18 @@ backend.loadSettings()
 backend.setSetting("Vertical", False)  # screenshots start from the horizontal layout, whatever the user's ini says
 shot("1-empty")
 
+# 2b. the osu! data dir is read-only: outputs inside it are refused, default output moves to ~/Movies/osu-lazer-render
+from pathlib import Path as _P  # noqa: E402
+assert be.inside_user_osu(be.USER_OSU_DIR / "exports" / "x.mp4") and not be.inside_user_osu(_P("/tmp/x.mp4"))
+backend.outputPath = "/tmp/ok-output.mp4"
+backend.outputPath = str(be.USER_OSU_DIR / "exports" / "x.mp4")
+assert backend.outputPath == "/tmp/ok-output.mp4", "output inside the osu! dir was accepted"
+backend._replay_path = str(be.USER_OSU_DIR / "exports" / "a.osr")
+assert backend.defaultOutput().startswith(str(_P.home() / "Movies" / "osu-lazer-render")), backend.defaultOutput()
+backend._replay_path = ""
+backend.outputPath = ""
+print("output-dir safety ok")
+
 # 3. arguments
 args = backend.settings_args(True)
 assert "--preset" in args and "Width=480" in args, args[:6]

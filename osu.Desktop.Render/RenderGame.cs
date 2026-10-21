@@ -49,6 +49,7 @@ namespace osu.Desktop.Render
         private long? endAtFrame;
         private bool finishing;
         private bool captureArmed;
+        private double playbackRate = 1;
         private long? runStartFrame;
         private bool listed;
         private byte[]? lastFrame;
@@ -101,7 +102,7 @@ namespace osu.Desktop.Render
                 }
 
                 // Make the beatmap track a deterministic, frame stepped, silent track so the gameplay clock never depends on real time.
-                WorkingBeatmap.TrackOverrideFactory = length => new DeterministicTrack(renderHost.Clock, length);
+                WorkingBeatmap.TrackOverrideFactory = _ => new DeterministicTrack(renderHost.Clock, audioLengthMs);
 
                 typeof(osu.Game.Graphics.Cursor.GlobalCursorDisplay).GetField("ShowCursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.SetValue(GlobalCursorDisplay, false);
 
@@ -136,6 +137,23 @@ namespace osu.Desktop.Render
             }
 
             renderHost.FrameRendered += onFrameRendered;
+        }
+
+        /// <summary>
+        /// Length of the deterministic beatmap track in ms: the real duration of the audio file (probed once, before the beatmap is selected,
+        /// because the track is loaded asynchronously and must be ready quickly). BeatmapInfo.Length is only the playable part
+        /// (first to last object) and would end the music far too early. The music simply ends when the file ends.
+        /// Unknown (e.g. the default dummy beatmap) means effectively unbounded.
+        /// </summary>
+        private double audioLengthMs = 3600 * 1000;
+
+        private void probeAudioLength(WorkingBeatmap wb)
+        {
+            string? audio = wb.Metadata?.AudioFile;
+
+            if (!string.IsNullOrEmpty(audio) && Session.BeatmapFiles.TryGetValue(audio, out string? path)
+                && MediaProbe.Duration(options.FfmpegPath, path) is double seconds)
+                audioLengthMs = seconds * 1000;
         }
 
         #region setup
@@ -228,6 +246,8 @@ namespace osu.Desktop.Render
                 rank = si.Rank.ToString(),
                 date = si.Date.ToString("u"),
                 length_ms = bi?.Length ?? 0,
+                replay_end_ms = score.Replay.Frames.Count > 0 ? score.Replay.Frames.Max(f => f.Time) : 0,
+                rate = playbackRate,
                 background = bi?.Metadata.BackgroundFile is { Length: > 0 } bg && Session.BeatmapFiles.TryGetValue(bg, out string? bgPath) ? bgPath : null,
                 statistics = si.Statistics.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
             };
@@ -304,13 +324,16 @@ namespace osu.Desktop.Render
             double rate = 1;
             foreach (var mod in scoreInfo.Mods.OfType<IApplicableToRate>())
                 rate = mod.ApplyToRate(0, rate);
+            playbackRate = rate;
             Session.PitchAdjusted = scoreInfo.Mods.Any(m => m.Acronym == "NC" || m.Acronym == "DC");
 
             Logger.Log($"Replay: {scoreInfo.User.Username} on {scoreInfo.BeatmapInfo?.GetDisplayTitle()} [{scoreInfo.Ruleset.ShortName}] mods=[{string.Join(",", scoreInfo.Mods.Select(m => m.Acronym))}] rate={rate}");
             Console.WriteLine($"Rendering replay by {scoreInfo.User.Username}: {scoreInfo.BeatmapInfo?.GetDisplayTitle()} [{scoreInfo.Ruleset.ShortName}] mods=[{string.Join(",", scoreInfo.Mods.Select(m => m.Acronym))}]");
 
             Ruleset.Value = scoreInfo.Ruleset;
-            Beatmap.Value = BeatmapManager.GetWorkingBeatmap(scoreInfo.BeatmapInfo);
+            var working = BeatmapManager.GetWorkingBeatmap(scoreInfo.BeatmapInfo);
+            probeAudioLength(working);
+            Beatmap.Value = working;
             SelectedMods.Value = scoreInfo.Mods;
 
             var beatmap = Beatmap.Value;

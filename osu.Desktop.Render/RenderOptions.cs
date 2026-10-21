@@ -45,6 +45,23 @@ namespace osu.Desktop.Render
         /// <summary>Which layer each effective value came from (for display).</summary>
         public Dictionary<string, string> Source = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Whether a path is the user's osu! data directory or inside it (that directory is strictly read-only).</summary>
+        public bool IsInsideUserData(string path)
+        {
+            string dir = Path.GetFullPath(UserDataPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(path);
+            return (full.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).StartsWith(dir, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Default output: next to the replay, except when the replay lives in the osu! data dir (then ~/Movies/osu-lazer-render).</summary>
+        public string DefaultOutputFor(string replayPath)
+        {
+            if (!IsInsideUserData(replayPath))
+                return Path.ChangeExtension(replayPath, ".mp4");
+
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "osu-lazer-render", Path.GetFileNameWithoutExtension(replayPath) + ".mp4");
+        }
+
         public bool UseUserSettings => Effective.TryGetValue("UseUserSettings", out string? v) && v == "true";
 
         public string? Renderer;
@@ -245,8 +262,13 @@ namespace osu.Desktop.Render
             if (o.Info) { o.ReplayPath = Path.GetFullPath(positional[0]); return o; }
 
             if (string.IsNullOrEmpty(o.OutputPath))
-                o.OutputPath = Path.ChangeExtension(o.ReplayPath, ".mp4");
+                o.OutputPath = o.DefaultOutputFor(o.ReplayPath);
             o.OutputPath = Path.GetFullPath(o.OutputPath);
+
+            if (o.IsInsideUserData(o.OutputPath))
+                throw new ArgumentException($"Refusing to write the output into your osu! data directory ({o.UserDataPath}): {o.OutputPath}\nChoose another location with -o.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(o.OutputPath)!);
 
             return o;
         }
