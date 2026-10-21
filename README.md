@@ -1,147 +1,106 @@
-<p align="center">
-  <img width="500" alt="osu! logo" src="assets/lazer.png">
-</p>
+# osu!lazer replay -> mp4 renderer (macOS arm64)
 
-# osu!
+    ./render.sh path/to/replay.osr [-o out.mp4] [--width 1920] [--height 1080] [--fps 60]
+                                   [--skin user|default] [--duration-limit SECONDS]
 
-[![Build status](https://github.com/ppy/osu/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/ppy/osu/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/release/ppy/osu.svg)](https://github.com/ppy/osu/releases/latest)
-[![CodeFactor](https://www.codefactor.io/repository/github/ppy/osu/badge)](https://www.codefactor.io/repository/github/ppy/osu)
-[![dev chat](https://discordapp.com/api/guilds/188630481301012481/widget.png?style=shield)](https://discord.gg/ppy)
-[![Crowdin](https://d322cqt584bo4o.cloudfront.net/osu-web/localized.svg)](https://crowdin.com/project/osu-web)
+Default output is next to the `.osr`, same name, `.mp4` (H.264 + AAC, music and hit sounds included).
+The first run builds the renderer (`osu/osu.Desktop.Render`, Release); later runs are incremental no-ops.
 
-A free-to-win rhythm game. Rhythm is just a *click* away!
+Extra options: `--encoder h264_videotoolbox` (hardware encoder; default `libx264 -crf 18`), `--crf N`,
+`--renderer opengl|metal`,
+`--show-window` (debugging; the window is never shown otherwise), `--keep-temp`, `--ffmpeg PATH`.
 
-This is the future – and final – iteration of the [osu!](https://osu.ppy.sh) game client which marks the beginning of an open era! Currently known by and released under the release codename "*lazer*". As in sharper than cutting-edge.
+Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`), and the replay's beatmap present in your osu!lazer library.
 
-## Status
+## How it works
 
-This project is under constant development, but we do our best to keep things in a stable state. Players are encouraged to install from a release alongside their stable *osu!* client. This project will continue to evolve until we eventually reach the point where most users prefer it over the previous "osu!stable" release.
+* The replay is decoded with `LegacyScoreDecoder`, played in a real `ReplayPlayer` (a stripped one: no replay overlay, no pausing,
+  no skip button) inside an `OsuGameBase` subclass, on a custom `GameHost` (`RenderGameHost`, SDL/Metal) with a **frame stepped clock**:
+  each update/draw pair advances *all* game time by exactly `1000/fps` ms (`DebugUtils.RealtimeClock`, scene graph clock, the beatmap
+  track is a `DeterministicTrack`, the real-time stopwatch inside `InterpolatingFramedClock` is replaced). Rendering is therefore
+  deterministic and independent of how long a frame takes. No frames are ever dropped or duplicated.
+* After every frame is rendered (before present) the backbuffer is read back and piped as raw RGBA to `ffmpeg` (H.264).
+* Audio is rendered offline: the beatmap music is placed using the recorded track position of every video frame (rate mods DT/HT via
+  `atempo`, NC/DC via pitch shift), and every hit judgement (`JudgementResult`, incl. slider ticks/ends/repeats) adds its hit samples on the
+  frame it happened on (beatmap samples -> your skin's samples -> built-in samples, same lookup order as the game; positional panning,
+  hitsound/effect volume taken from your settings). Everything is mixed in C#, limited, AAC encoded and muxed.
+* Settings: gameplay related settings (skin, dim, blur, HUD mode, key overlay, cursor size, storyboard, beatmap skins/hitsounds, hitsound volume, ...)
+  are imported from your `game.ini`. Credentials/tokens are **not** copied.
 
-A few resources are available as starting points to getting involved and understanding the project:
+## Safety / isolation (your running game is never touched)
 
-- Detailed release changelogs are available on the [official osu! site](https://osu.ppy.sh/home/changelog/lazer).
-- You can learn more about our approach to [project management](https://github.com/ppy/osu/wiki/Project-management).
-- Track our current efforts [towards improving the game](https://github.com/orgs/ppy/projects/7/views/6).
+* `~/Library/Application Support/osu` is only ever **read** (plain file copies, opened `FileAccess.Read`, `FileShare.ReadWrite`).
+  The renderer verifies at startup that its storage dir is not inside/over the user dir and refuses every write outside its own storage.
+* Own storage: `~/Library/Application Support/osu-replay-render` (host name `osu-replay-render`). On each run `client.realm` is copied there
+  (Realm is only ever opened on the copy), only the needed hashed files (beatmap set files, skin files) are copied into its own `files/`.
+  Video files of beatmaps are not copied. You can delete that directory at any time.
+* No IPC (`HostOptions.IPCPipeName = null`), the API is a never-logged-in `DummyAPIAccess` (no network), the audio device is "No sound", volume 0,
+  and no input handlers exist (mouse/keyboard are ignored).
+* Focus: the SDL window is created hidden and **never shown** (the "show on first draw" is disabled), and SDL is told to run as a macOS
+  background app (`SDL_MAC_BACKGROUND_APP`, set with real `setenv`). Without that, SDL's first event pump makes the Dock the frontmost app
+  (this was observed and verified fixed). Metal renders fine into the hidden window.
 
-## Running osu!
+## Known limitations
 
-If you are just looking to give the game a whirl, you can grab the latest release for your platform:
+* Looped slider slide / spinner spin sounds, combo-break and fail sounds are not reproduced in the audio (hit sounds and music are).
+* Beatmap videos are not rendered; storyboards render as far as the game renders them.
+* Realtime-ish speed: about 0.8x realtime at 1080p60 (readback + x264); higher resolutions are slower.
+* If the replay's beatmap is not in your library the tool stops with a clear message.
+* The realm snapshot is a plain copy of a file the running game has open; in the unlikely event the copy is torn the tool fails at startup - just re-run.
 
-### Latest release:
+# Настройки рендера (на русском)
 
-| [Windows 10+ (x64)](https://github.com/ppy/osu/releases/latest/download/install.exe) | macOS 12+ ([Intel](https://github.com/ppy/osu/releases/latest/download/osu.app.Intel.zip), [Apple Silicon](https://github.com/ppy/osu/releases/latest/download/osu.app.Apple.Silicon.zip)) | [Linux (x64)](https://github.com/ppy/osu/releases/latest/download/osu.AppImage) | [iOS 13.4+](https://osu.ppy.sh/home/testflight) | [Android 5+](https://github.com/ppy/osu/releases/latest/download/sh.ppy.osulazer.apk) |
-|--------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| ------------- | ------------- | ------------- |
+Файлы настроек: `render-settings.default.ini` (в git, эталон с комментариями, не меняется) и **твой личный** `render-settings.ini` (в .gitignore; создаётся копией default при первом запуске, GUI "Save as default" пишет только в него). Ключи, которых нет в твоём файле, берутся из default - так новые опции работают со старыми файлами. Формат (формат `Ключ = Значение`, комментарии через `#`; все опции описаны внутри).
+Другой файл: `--config путь`. Приоритет: **командная строка > render-settings.ini > твой game.ini (только при `UseUserSettings = true`, по умолчанию false) > значения osu! по умолчанию**.
+В начале каждого рендера печатаются итоговые настройки и откуда взято каждое значение.
 
-You can also generally download a version for your current device from the [osu! site](https://osu.ppy.sh/home/download).
+| Ключ | По умолч. | Что делает | CLI |
+|---|---|---|---|
+| Width / Height / Fps | 1920 / 1080 / 60 | разрешение и частота кадров | `--width --height --fps` |
+| Encoder / Crf | libx264 / 18 | кодек (`h264_videotoolbox` - аппаратный) и качество | `--encoder --crf` |
+| BackgroundDim | 0.7 | затемнение фона 0..1 | `--dim` |
+| BackgroundBlur | 0 | размытие фона 0..1 | `--blur` |
+| ShowStoryboard | true | сториборд | `--no-storyboard` / `--storyboard` |
+| ShowVideo | false | видео карты (включает сториборд, файл копируется из твоей библиотеки) | `--video` |
+| BeatmapSkins / BeatmapColours / BeatmapHitsounds | true | скины, цвета комбо и хитсаунды из самой карты | `--set Ключ=знач` |
+| LightenDuringBreaks / FadePlayfieldWhenHealthLow | true | осветление в перерывах / затухание при низком HP | `--set` |
+| Skin | default | `user` (твой текущий), `default` (argon), `classic`, либо имя скина (без учёта регистра) | `--skin`, список: `--list-skins` |
+| HUDVisibilityMode | Always | Always / Never / HideDuringGameplay | `--hud` |
+| ShowLeaderboard | true | левая панель со счётом | `--set` |
+| ShowKeyCounter | true | счётчик клавиш | `--set` |
+| ShowHealthDisplay | true | полоска HP | `--set` |
+| GameplayCursorSize / AutoCursorSize / HitLighting | 1.0 / false / true | курсор и подсветка попаданий | `--set` |
+| MusicVolume / HitsoundVolume / MasterVolume | 1.0 / 0.6 / 1.0 | громкости (идут в офлайн-микшер звука) | `--set` |
+| PositionalHitsoundsLevel | 0.2 | стерео-панорама хитсаундов | `--set` |
+| SkipIntro | false | пропустить интро как кнопкой SKIP (видео начинается за ~1 с до первого объекта; кадры до этого не рендерятся) | `--skip-intro` |
+| UseUserSettings | false | брать незаданное из твоего game.ini | `--use-user-settings` |
 
-If your platform is unsupported or not listed above, there is still a chance you can run the release or manually build it by following the instructions below.
+Любую опцию можно задать из командной строки так: `--set BackgroundBlur=0.4`.
 
-**For iOS/iPadOS users**: The iOS testflight link fills up very fast (Apple has a hard limit of 10,000 users). We reset it occasionally. Please do not ask about this. Check back regularly for link resets or follow [peppy](https://twitter.com/ppy) on twitter for announcements. Our goal is to get the game on mobile app stores very soon so we don't have to live with this limitation.
+Не реализовано (нет отдельного переключателя в этой версии osu!): счётчик PP, hit error meter и след курсора (это части скина/HUD; полностью скрыть HUD можно через `HUDVisibilityMode`).
 
-## Developing a custom ruleset
+Примеры:
 
-osu! is designed to allow user-created gameplay variations, called "rulesets". Building one of these allows a developer to harness the power of the osu! beatmap library, game engine, and general UX for a new style of gameplay. To get started working on a ruleset, we have some templates available [here](https://github.com/ppy/osu/tree/master/Templates).
+    ./render.sh replay.osr --dim 0.6 --blur 0.5
+    ./render.sh replay.osr --skin "Pixel Skin V3" --hud never
+    ./render.sh replay.osr --video --width 2560 --height 1440 -o out.mp4
+    ./render.sh --list-skins
+    ./render.sh replay.osr --config ~/my-settings.ini
 
-You can see some examples of custom rulesets by visiting the [custom ruleset directory](https://github.com/ppy/osu/discussions/13096).
+# GUI и вертикальный (Shorts) режим
 
-## Developing osu!
+Репозиторий самодостаточный: код рендерера - `osu.Desktop.Render/`, скрипты `render.sh`, `gui.sh`, настройки `render-settings.default.ini` + личный `render-settings.ini`, GUI в `gui/`
+(оригинальный README osu! лежит в `README.osu.md`). Если значение в ini содержит `#` (например имя скина), его нужно писать в двойных кавычках - GUI делает это сам.
 
-### Prerequisites
 
-Please make sure you have the following prerequisites:
+Запуск GUI: `./gui.sh` (при первом запуске создаёт `gui/.venv` и ставит PySide6, нужно ~600 МБ и пара минут). Перетащи .osr в окно или "Open .osr...".
+Слева все настройки из `render-settings.ini` ("Save as default" записывает их обратно с сохранением комментариев), справа инфо о реплее, превью 1/4 разрешения
+(Start/Length, libx264 ultrafast, со звуком, play/pause/seek; воспроизведение в окне зависит от мультимедиа-бэкенда Qt, сам файл превью лежит во временной папке), кнопка Render с прогрессом, логом и Cancel (убивает renderer и ffmpeg).
 
-- A desktop platform with the correct [.NET SDK](https://dotnet.microsoft.com/download) installed.
+Новые флаги рендерера: `--info` (JSON о реплее), `--list-skins --json`, `--start СЕК` (симуляция без отрисовки до этого момента, счёт/комбо совпадают с полным рендером), `--preset`.
 
-When working with the codebase, we recommend using an IDE with intelligent code completion and syntax highlighting, such as the latest version of [Visual Studio](https://visualstudio.microsoft.com/vs/), [JetBrains Rider](https://www.jetbrains.com/rider/), or [Visual Studio Code](https://code.visualstudio.com/) with the [EditorConfig](https://marketplace.visualstudio.com/items?itemName=EditorConfig.EditorConfig) and [C# Dev Kit](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csdevkit) plugin installed.
+Вертикальный режим (`--vertical [--vertical-image logo.png]` или `Vertical = true` и ключи `Vertical*` в ini): размытый кадр на фоне, видео по центру,
+необязательная картинка (fade in/out), fade-in/out видео и звука. Исходник рендерится в 1920x1080, затем ffmpeg собирает 1080x1920
+(`h264_videotoolbox -q:v 65` или `libx264 -crf -preset slow`, без `reverse`/`areverse` - fade-out считается по длительности из ffprobe).
 
-### Downloading the source code
-
-Clone the repository:
-
-```shell
-git clone https://github.com/ppy/osu
-cd osu
-```
-
-To update the source code to the latest commit, run the following command inside the `osu` directory:
-
-```shell
-git pull
-```
-
-### Building
-
-#### From an IDE
-
-You should load the solution via one of the platform-specific `.slnf` files, rather than the main `.sln`. This will reduce dependencies and hide platforms that you don't care about. Valid `.slnf` files are:
-
-- `osu.Desktop.slnf` (most common)
-- `osu.Android.slnf`
-- `osu.iOS.slnf`
-
-Run configurations for the recommended IDEs (listed above) are included. You should use the provided Build/Run functionality of your IDE to get things going. When testing or building new components, it's highly encouraged you use the `osu! (Tests)` project/configuration. More information on this is provided [below](#contributing).
-
-To build for mobile platforms, you will likely need to run `sudo dotnet workload restore` if you haven't done so previously. This will install Android/iOS tooling required to complete the build.
-
-#### From CLI
-
-You can also build and run *osu!* from the command-line with a single command:
-
-```shell
-dotnet run --project osu.Desktop
-```
-
-When running locally to do any kind of performance testing, make sure to add `-c Release` to the build command, as the overhead of running with the default `Debug` configuration can be large (especially when testing with local framework modifications as below).
-
-If the build fails, try to restore NuGet packages with `dotnet restore`.
-
-### Testing with resource/framework modifications
-
-Sometimes it may be necessary to cross-test changes in [osu-resources](https://github.com/ppy/osu-resources) or [osu-framework](https://github.com/ppy/osu-framework). This can be quickly achieved using included commands:
-
-Windows:
-
-```ps
-UseLocalFramework.ps1
-UseLocalResources.ps1
-```
-
-macOS / Linux:
-
-```ps
-UseLocalFramework.sh
-UseLocalResources.sh
-```
-
-Note that these commands assume you have the relevant project(s) checked out in adjacent directories:
-
-```
-|- osu            // this repository
-|- osu-framework
-|- osu-resources
-```
-
-### Code analysis
-
-Before committing your code, please run a code formatter. This can be achieved by running `dotnet format` in the command line, or using the `Format code` command in your IDE.
-
-We have adopted some cross-platform, compiler integrated analyzers. They can provide warnings when you are editing, building inside IDE or from command line, as-if they are provided by the compiler itself.
-
-JetBrains ReSharper InspectCode is also used for wider rule sets. You can run it from PowerShell with `.\InspectCode.ps1`. Alternatively, you can install ReSharper or use Rider to get inline support in your IDE of choice.
-
-## Contributing
-
-When it comes to contributing to the project, the two main things you can do to help out are reporting issues and submitting pull requests. Please refer to the [contributing guidelines](CONTRIBUTING.md) to understand how to help in the most effective way possible.
-
-If you wish to help with localisation efforts, head over to [crowdin](https://crowdin.com/project/osu-web).
-
-Our team believes in **human contributions**. Any contribution – be it an issue report or a pull request – which is created by, documented by, or aided by AI/LLM usage will typically be **closed and locked without further discussion**.
-
-## Licence
-
-*osu!*'s code and framework are licensed under the [MIT licence](https://opensource.org/licenses/MIT). Please see [the licence file](LICENCE) for more information. [tl;dr](https://tldrlegal.com/license/mit-license) you can do whatever you want as long as you include the original copyright and license notice in any copy of the software/source.
-
-Please note that this *does not cover* the usage of the "osu!" or "ppy" branding in any software, resources, advertising or promotion, as this is protected by trademark law.
-
-Please also note that game resources are covered by a separate licence. Please see the [ppy/osu-resources](https://github.com/ppy/osu-resources) repository for clarifications.
+Тест GUI без окна: `QT_QPA_PLATFORM=offscreen gui/.venv/bin/python gui/tests/smoke_test.py [replay.osr [screenshot.png]]`.

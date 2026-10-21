@@ -344,3 +344,14 @@ FodyWeavers.xsd
 
 .idea/.idea.osu.Desktop/.idea/misc.xml
 .idea/.idea.osu.Android/.idea/deploymentTargetDropDown.xml
+
+# replay renderer: GUI virtualenv, caches, and anything user-generated (never commit replays / renders / copied osu! data)
+gui/.venv/
+__pycache__/
+*.pyc
+*.mp4
+*.osr
+.DS_Store
+
+# user settings (personal)
+render-settings.ini
