@@ -38,7 +38,7 @@ SCHEMA = {
     "MusicVolume": ("float", "1.0"), "HitsoundVolume": ("float", "0.6"), "MasterVolume": ("float", "1.0"),
     "PositionalHitsoundsLevel": ("float", "0.2"),
     "Vertical": ("bool", "false"), "VerticalWidth": ("int", "1080"), "VerticalHeight": ("int", "1920"),
-    "VerticalBlurSigma": ("float", "30"), "VerticalImage": ("text", ""), "VerticalImageY": ("int", "200"),
+    "VerticalBlurSigma": ("float", "30"), "VerticalImage": ("text", ""), "VerticalImageGap": ("int", "16"),
     "VerticalImageMaxWidth": ("int", "0"), "VerticalImageFadeInStart": ("float", "2"), "VerticalImageFadeInDuration": ("float", "2"),
     "VerticalImageFadeOutStart": ("float", "5"), "VerticalImageFadeOutDuration": ("float", "2"),
     "VerticalFadeIn": ("float", "3"), "VerticalFadeOut": ("float", "3"),
@@ -461,7 +461,7 @@ class Backend(QObject):
                 s["VerticalWidth"] = q(s["VerticalWidth"])
                 s["VerticalHeight"] = q(s["VerticalHeight"])
                 s["VerticalBlurSigma"] = fmt_float(float(s["VerticalBlurSigma"]) / 4)
-                s["VerticalImageY"] = str(int(round(int(s["VerticalImageY"]) / 4)))
+                s["VerticalImageGap"] = str(int(round(int(s["VerticalImageGap"]) / 4)))
                 img = s["VerticalImage"]
                 if img and Path(img).is_file():
                     img_w = QImage(img).width()

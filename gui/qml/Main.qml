@@ -230,8 +230,8 @@ ApplicationWindow {
                                 SettingNumber { key: "VerticalBlurSigma"; label: "Размытие фона (sigma)"; isInt: false; from: 0; to: 500 }
                                 SectionHeader { text: "КАРТИНКА-ОВЕРЛЕЙ" }
                                 SettingText { key: "VerticalImage"; label: "PNG с прозрачностью"; placeholder: "не выбрана"; onBrowse: imageDialog.open() }
-                                SettingNumber { key: "VerticalImageY"; label: "Позиция Y"; from: -8192; to: 8192; suffix: "px" }
-                                SettingNumber { key: "VerticalImageMaxWidth"; label: "Ширина (0 = оригинал)"; from: 0; to: 8192; suffix: "px" }
+                                SettingNumber { key: "VerticalImageGap"; label: "Зазор над видео"; from: 0; to: 8192; suffix: "px" }
+                                SettingNumber { key: "VerticalImageMaxWidth"; label: "Ширина (0 = ширина кадра)"; from: 0; to: 8192; suffix: "px" }
                                 SettingNumber { key: "VerticalImageFadeInStart"; label: "Появление — старт"; isInt: false; from: 0; to: 3600; suffix: "с" }
                                 SettingNumber { key: "VerticalImageFadeInDuration"; label: "Появление — длит."; isInt: false; from: 0; to: 3600; suffix: "с" }
                                 SettingNumber { key: "VerticalImageFadeOutStart"; label: "Исчезновение — старт"; isInt: false; from: 0; to: 3600; suffix: "с" }

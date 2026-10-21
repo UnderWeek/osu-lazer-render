@@ -108,4 +108,17 @@ play/pause/seek; воспроизведение в окне зависит от 
 необязательная картинка (fade in/out), fade-in/out видео и звука. Исходник рендерится в 1920x1080, затем ffmpeg собирает 1080x1920
 (`h264_videotoolbox -q:v 65` или `libx264 -crf -preset slow`, без `reverse`/`areverse` - fade-out считается по длительности из ffprobe).
 
+| Ключ | По умолч. | Что делает | CLI |
+|---|---|---|---|
+| Vertical | false | включить вертикальный режим (Shorts / Reels) | `--vertical` |
+| VerticalWidth / VerticalHeight | 1080 / 1920 | размеры вертикального видео (px) | `--set` |
+| VerticalBlurSigma | 30 | сигма размытия фона | `--set` |
+| VerticalImage | (пусто) | PNG-картинка с альфа-каналом для оверлея | `--vertical-image FILE` |
+| VerticalImageGap | 16 | зазор между нижним краем картинки и началом видео (px) | `--set` |
+| VerticalImageMaxWidth | 0 | ширина картинки (0 = ширина кадра) | `--set` |
+| VerticalImageFadeInStart / Duration | 2 / 2 | начало (с) и длительность (с) fade-in картинки | `--set` |
+| VerticalImageFadeOutStart / Duration | 5 / 2 | начало (с) и длительность (с) fade-out картинки | `--set` |
+| VerticalFadeIn | 3 | fade-in видео и звука в начале (с) | `--set` |
+| VerticalFadeOut | 3 | fade-out видео и звука в конце (с) | `--set` |
+
 Тест GUI без окна (QML без предупреждений, скины, настройки, инфо реплея, предпросмотр 10 с, скриншоты): `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software gui/.venv/bin/python gui/tests/smoke_test.py replay.osr [папка_скриншотов]`.

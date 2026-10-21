@@ -42,17 +42,28 @@ namespace osu.Desktop.Render
             if (image != null)
             {
                 int maxW = int.Parse(e["VerticalImageMaxWidth"]);
+                int gap = int.Parse(e["VerticalImageGap"]);
                 double inS = D("VerticalImageFadeInStart"), inD = D("VerticalImageFadeInDuration");
                 double outS = D("VerticalImageFadeOutStart"), outD = D("VerticalImageFadeOutDuration");
                 double len = Math.Max(inS + inD, outS + outD);
 
+                // Calculate the gameplay video height: fg is scaled to width W, maintaining aspect ratio (9:16)
+                // fgH = round(W * 9 / 16)
+                int fgH = (int)Math.Round(W * 9.0 / 16.0);
+
                 sb.Append("[1:v]");
-                if (maxW > 0) sb.Append($"scale='min({maxW},iw)':-2,");
+                // Scale image to maxW if specified, otherwise to frame width (W)
+                if (maxW > 0)
+                    sb.Append($"scale='min({maxW},iw)':-2,");
+                else
+                    sb.Append($"scale='{W}':-2,");
                 sb.Append($"loop=loop=-1:size=1:start=0,fps={o.Fps},format=yuva420p,");
                 if (inD > 0) sb.Append($"fade=t=in:st={f(inS)}:d={f(inD)}:alpha=1,");
                 if (outD > 0) sb.Append($"fade=t=out:st={f(outS)}:d={f(outD)}:alpha=1,");
                 sb.Append($"trim=duration={f(len)},setpts=PTS-STARTPTS[img];");
-                sb.Append($"[base][img]overlay=(W-w)/2:{e["VerticalImageY"]}:eof_action=pass[ov];");
+                // Position: overlay bottom edge sits above gameplay top, with gap
+                // y = (H - fgH)/2 - h - gap, clamped >= 0
+                sb.Append($"[base][img]overlay=(W-w)/2:'max(0,(H-{fgH})/2-h-{gap})':eof_action=pass[ov];");
                 cur = "ov";
             }
 
