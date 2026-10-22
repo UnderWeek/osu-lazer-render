@@ -62,7 +62,7 @@ Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`),
 | Encoder / Crf | libx264 / 18 | кодек (`h264_videotoolbox` - аппаратный) и качество | `--encoder --crf` |
 | BackgroundDim | 0.7 | затемнение фона 0..1 | `--dim` |
 | BackgroundBlur | 0 | размытие фона 0..1 | `--blur` |
-| BackgroundParallax / BackgroundParallaxAmount | true / 0.1 | параллакс фона за курсором реплея (только osu!standard); сила 0..1: 0.1 как в игре, 1 как в меню osu! | `--set` |
+| BackgroundParallax / BackgroundParallaxAmount | true / 0.5 | параллакс фона за курсором реплея (только osu!standard); сила 0..1: 0.5 по умолчанию (заметно), 1 как в меню osu! | `--set` |
 | ShowStoryboard | true | сториборд | `--no-storyboard` / `--storyboard` |
 | ShowVideo | false | видео карты (включает сториборд, файл копируется из твоей библиотеки) | `--video` |
 | BeatmapSkins / BeatmapColours / BeatmapHitsounds | true | скины, цвета комбо и хитсаунды из самой карты | `--set Ключ=знач` |

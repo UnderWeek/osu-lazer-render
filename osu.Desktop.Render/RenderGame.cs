@@ -396,7 +396,13 @@ namespace osu.Desktop.Render
 
                 player = new RenderReplayPlayer(score, renderHost.Clock, onJudgement, options.Effective["ShowLeaderboard"] == "true", options.Effective["ShowHealthDisplay"] == "true", options.Effective["SkipIntro"] == "true", CursorEffectsConfig.FromSettings(options.Effective, options.Width));
                 player.HudSettings = options.Effective;
-                applyRulesetSettings();
+
+                if (!applyRulesetSettings())
+                {
+                    player = null;
+                    return; // the ruleset config cache isn't loaded yet, retry next frame
+                }
+
                 screenStack.Push(player);
                 playerPushed = true;
                 return;
@@ -422,12 +428,15 @@ namespace osu.Desktop.Render
         }
 
         /// <summary>Gameplay visuals of the osu! ruleset (snaking, ripples, border, ...), set on the renderer's own ruleset config (its storage copy only).</summary>
-        private void applyRulesetSettings()
+        private bool applyRulesetSettings()
         {
             var cache = Dependencies.Get<osu.Game.Rulesets.IRulesetConfigCache>();
 
+            if (cache is Drawable { IsLoaded: false })
+                return false;
+
             if (cache.GetConfigFor(new osu.Game.Rulesets.Osu.OsuRuleset()) is not osu.Game.Rulesets.Osu.Configuration.OsuRulesetConfigManager cfg)
-                return;
+                return true;
 
             var eff = options.Effective;
 
@@ -446,6 +455,8 @@ namespace osu.Desktop.Render
 
             if (!(options.UseUserSettings && options.Source["PlayfieldBorderStyle"] == "default"))
                 cfg.SetValue(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.PlayfieldBorderStyle, Enum.Parse<osu.Game.Rulesets.UI.PlayfieldBorderStyle>(eff["PlayfieldBorderStyle"]));
+
+            return true;
         }
 
         private void onJudgement(osu.Game.Rulesets.Judgements.JudgementResult result)
