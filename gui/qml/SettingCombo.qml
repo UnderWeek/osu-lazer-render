@@ -35,7 +35,7 @@ Item {
     function indexOfValue() {
         var cur = backend.settings[root.key]
         for (var i = 0; i < root.options.length; ++i)
-            if (root.options[i].value === cur)
+            if (String(root.options[i].value) === String(cur))
                 return i
         return -1
     }
