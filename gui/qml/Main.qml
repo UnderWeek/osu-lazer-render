@@ -193,13 +193,56 @@ ApplicationWindow {
                             visible: win.section === 3
                             Layout.fillWidth: true
                             spacing: 4
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                RowLayout {
+                                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                    spacing: 16
+                                    ColumnLayout {
+                                        spacing: 0
+                                        Layout.fillWidth: true
+                                        Label { text: "Скрыть всё"; color: Theme.fgSurface; font.pixelSize: 14; font.bold: true }
+                                        Label { text: "Полностью убрать интерфейс (HUDVisibilityMode = Never)"; color: Theme.fgSurfaceVariant; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                    }
+                                    Switch {
+                                        checked: backend.settings.HUDVisibilityMode === "Never"
+                                        onToggled: backend.setSetting("HUDVisibilityMode", checked ? "Never" : "Always")
+                                    }
+                                }
+                            }
                             SettingCombo {
                                 key: "HUDVisibilityMode"; label: "Отображение HUD"
                                 options: [{ text: "Всегда", value: "Always" }, { text: "Скрыть во время игры", value: "HideDuringGameplay" }, { text: "Никогда", value: "Never" }]
                             }
+                            SectionHeader { text: "ЭЛЕМЕНТЫ ИНТЕРФЕЙСА" }
                             SettingSwitch { key: "ShowLeaderboard"; label: "Панель счёта слева" }
                             SettingSwitch { key: "ShowKeyCounter"; label: "Счётчик клавиш" }
                             SettingSwitch { key: "ShowHealthDisplay"; label: "Полоска здоровья" }
+                            SettingSwitch { key: "ShowScoreCounter"; label: "Счёт" }
+                            SettingSwitch { key: "ShowAccuracyCounter"; label: "Точность" }
+                            SettingSwitch { key: "ShowComboCounter"; label: "Комбо" }
+                            SettingSwitch { key: "ShowPerformanceCounter"; label: "Счётчик PP" }
+                            SettingSwitch { key: "ShowHitErrorMeter"; label: "Hit error meter" }
+                            SettingSwitch { key: "ShowSongProgress"; label: "Полоска прогресса песни" }
+                            SettingSwitch { key: "ShowModDisplay"; label: "Иконки модов" }
+                            SettingSwitch { key: "ShowJudgementCounter"; label: "Счётчик оценок"; description: "Количество 300 / 100 / 50 / миссов" }
+                            SettingSwitch { key: "ShowBpmCounter"; label: "Счётчик BPM" }
+                            SettingSwitch { key: "ShowClicksPerSecond"; label: "Клики в секунду" }
+                            SettingSwitch { key: "ShowPlayerAvatar"; label: "Аватар и флаг игрока" }
+                            SettingSwitch { key: "ShowUnstableRate"; label: "Unstable rate" }
+                            SectionHeader { text: "ГЕЙМПЛЕЙ" }
+                            SettingSwitch { key: "SnakingInSliders"; label: "Слайдеры вползают"; description: "Snaking in" }
+                            SettingSwitch { key: "SnakingOutSliders"; label: "Слайдеры уползают"; description: "Snaking out" }
+                            SettingSwitch { key: "ShowJudgements"; label: "Надписи 300 / 100 / 50 / miss" }
+                            SettingSwitch { key: "HitAnimations"; label: "Анимации попаданий"; description: "Исчезновение кругов при попадании" }
+                            SettingSwitch { key: "ShowCursorTrail"; label: "Шлейф курсора скина" }
+                            SettingSwitch { key: "ShowCursorRipples"; label: "Круги от курсора при нажатии" }
+                            SettingCombo {
+                                key: "PlayfieldBorderStyle"; label: "Рамка игрового поля"
+                                options: [{ text: "Нет", value: "None" }, { text: "Углы", value: "Corners" }, { text: "Полная", value: "Full" }]
+                            }
+                            SectionHeader { text: "КУРСОР" }
                             SettingSwitch { key: "HitLighting"; label: "Подсветка попаданий" }
                             SettingSlider { key: "GameplayCursorSize"; label: "Размер курсора"; from: 0.1; to: 2; stepSize: 0.05; decimals: 2 }
                             SettingSwitch { key: "AutoCursorSize"; label: "Курсор по размеру кругов" }
