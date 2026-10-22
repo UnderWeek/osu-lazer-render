@@ -3,13 +3,18 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace osu.Desktop.Render
 {
     /// <summary>
-    /// "Shorts" post-processing: blurred cropped copy of the video as background, the video centred on top, optional image overlay with fades,
-    /// video/audio fade in and out (fade-out is placed using the real duration, so no reverse filters / whole-clip buffering are needed).
+    /// "Shorts" mode: blurred cropped copy of the video as background, the video centred on top, optional image overlay with fades,
+    /// video/audio fade in and out.
+    /// Single pass: the filter graph (<see cref="BuildVideoGraph"/>) runs inside the renderer's own ffmpeg process on the piped frames, so the
+    /// final 1080x1920 video is encoded exactly once. Only the video fade-out needs the total length, which is unknown while rendering
+    /// (the replay ends when the game says so), so <see cref="ApplyFadeOut"/> re-encodes just the last GOP + fade-out seconds afterwards and
+    /// splices them to the untouched rest with stream copy. The audio fades are applied by <see cref="AudioMuxer"/> (<see cref="AudioFades"/>).
     /// </summary>
     public class VerticalProcessor
     {
@@ -20,21 +25,39 @@ namespace osu.Desktop.Render
             this.o = o;
         }
 
+        public static bool IsEnabled(RenderOptions o) => o.Effective["Vertical"] == "true";
+
         private static string f(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
 
-        private double probeDuration(string input) =>
-            MediaProbe.Duration(o.FfmpegPath, input) ?? throw new RenderException($"Could not determine the duration of {input}");
+        private static double D(RenderOptions o, string k) => double.Parse(o.Effective[k], CultureInfo.InvariantCulture);
 
-        public string BuildFilter(double duration, string? image)
+        /// <summary>The validated overlay image path, or null when none is configured.</summary>
+        public static string? ResolveImage(RenderOptions o)
+        {
+            string? image = o.Effective["VerticalImage"];
+            if (string.IsNullOrWhiteSpace(image)) return null;
+
+            image = Path.GetFullPath(image.Trim().Replace("~", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            if (!File.Exists(image)) throw new RenderException($"Vertical image not found: {image}");
+            return image;
+        }
+
+        /// <summary>
+        /// filter_complex for the piped raw frames (input 0) and the optional image (input 1). Output label [v].
+        /// The video fade-out is not part of it (see <see cref="ApplyFadeOut"/>).
+        /// </summary>
+        public static string BuildVideoGraph(RenderOptions o, string? image)
         {
             var e = o.Effective;
-            double D(string k) => double.Parse(e[k], CultureInfo.InvariantCulture);
             int W = int.Parse(e["VerticalWidth"]), H = int.Parse(e["VerticalHeight"]);
-            double fadeIn = D("VerticalFadeIn"), fadeOut = D("VerticalFadeOut");
+            double fadeIn = D(o, "VerticalFadeIn");
 
             var sb = new StringBuilder();
-            sb.Append($"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={f(D("VerticalBlurSigma"))}[bg];");
-            sb.Append($"[0:v]scale={W}:-2[fg];");
+            // the same conversion the normal output uses: RGBA -> output size -> bt709 limited range yuv420p
+            sb.Append($"[0:v]scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p[src];");
+            sb.Append($"[src]split[s1][s2];");
+            sb.Append($"[s1]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={f(D(o, "VerticalBlurSigma"))}[bg];");
+            sb.Append($"[s2]scale={W}:-2[fg];");
             sb.Append("[bg][fg]overlay=0:(H-h)/2[base];");
 
             string cur = "base";
@@ -43,8 +66,8 @@ namespace osu.Desktop.Render
             {
                 int maxW = int.Parse(e["VerticalImageMaxWidth"]);
                 int gap = int.Parse(e["VerticalImageGap"]);
-                double inS = D("VerticalImageFadeInStart"), inD = D("VerticalImageFadeInDuration");
-                double outS = D("VerticalImageFadeOutStart"), outD = D("VerticalImageFadeOutDuration");
+                double inS = D(o, "VerticalImageFadeInStart"), inD = D(o, "VerticalImageFadeInDuration");
+                double outS = D(o, "VerticalImageFadeOutStart"), outD = D(o, "VerticalImageFadeOutDuration");
                 double len = Math.Max(inS + inD, outS + outD);
 
                 // Calculate the gameplay video height: fg is scaled to width W, maintaining aspect ratio (9:16)
@@ -69,41 +92,69 @@ namespace osu.Desktop.Render
 
             sb.Append($"[{cur}]");
             if (fadeIn > 0) sb.Append($"fade=t=in:st=0:d={f(fadeIn)},");
-            if (fadeOut > 0) sb.Append($"fade=t=out:st={f(Math.Max(0, duration - fadeOut))}:d={f(fadeOut)},");
-            sb.Append("format=yuv420p[v];");
-
-            var af = new List<string>();
-            if (fadeIn > 0) af.Add($"afade=t=in:st=0:d={f(fadeIn)}");
-            if (fadeOut > 0) af.Add($"afade=t=out:st={f(Math.Max(0, duration - fadeOut))}:d={f(fadeOut)}");
-            sb.Append($"[0:a]{(af.Count > 0 ? string.Join(",", af) : "anull")}[a]");
+            sb.Append("format=yuv420p[v]");
 
             return sb.ToString();
         }
 
-        public void Run(string input, string output)
+        /// <summary>Audio fade-in / fade-out filters (comma separated, empty when both are disabled); the fade-out is placed using the real duration.</summary>
+        public static string AudioFades(RenderOptions o, double duration)
         {
-            string? image = o.Effective["VerticalImage"];
-            if (string.IsNullOrWhiteSpace(image)) image = null;
-            else
+            double fadeIn = D(o, "VerticalFadeIn"), fadeOut = D(o, "VerticalFadeOut");
+            var af = new List<string>();
+            if (fadeIn > 0) af.Add($"afade=t=in:st=0:d={f(fadeIn)}");
+            if (fadeOut > 0) af.Add($"afade=t=out:st={f(Math.Max(0, duration - fadeOut))}:d={f(fadeOut)}");
+            return string.Join(",", af);
+        }
+
+        /// <summary>
+        /// Fade the last VerticalFadeOut seconds of the finished video to black. Only the part from the last keyframe before the fade
+        /// to the end is decoded and re-encoded (a few seconds); everything before it is copied bit for bit and the pieces are concatenated.
+        /// Returns <paramref name="input"/> itself when no fade-out is configured.
+        /// </summary>
+        public string ApplyFadeOut(string input, string output, long frames)
+        {
+            double fadeOut = D(o, "VerticalFadeOut");
+            if (fadeOut <= 0 || frames <= 0) return input;
+
+            double duration = frames / (double)o.Fps;
+            double fadeStart = Math.Max(0, duration - fadeOut);
+
+            // last keyframe at or before the fade start (the encoder emits closed GOPs, so the video can be split there without decoding)
+            double k = MediaProbe.KeyframeTimes(o.FfmpegPath, input).Where(t => t <= fadeStart + 1e-6).DefaultIfEmpty(0).Max();
+            long headFrames = (long)Math.Round(k * o.Fps);
+            if (headFrames <= 0) k = 0;
+
+            string dir = Path.GetDirectoryName(output)!;
+            string tail = Path.Combine(dir, "fade_tail.mp4");
+
+            var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-ss", f(k), "-i", input, "-vf", $"fade=t=out:st={f(fadeStart - k)}:d={f(fadeOut)},format=yuv420p" };
+            args.AddRange(VideoProfile.Args(o));
+            args.AddRange(new[] { "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", tail });
+            run(args, "vertical fade-out");
+
+            if (headFrames <= 0)
             {
-                image = Path.GetFullPath(image.Trim().Replace("~", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
-                if (!File.Exists(image)) throw new RenderException($"Vertical image not found: {image}");
+                File.Move(tail, output, true);
+                return output;
             }
 
-            double duration = probeDuration(input);
-            Console.WriteLine($"Vertical post-processing ({o.Effective["VerticalWidth"]}x{o.Effective["VerticalHeight"]}, {duration:F1}s{(image != null ? ", with image" : string.Empty)})...");
+            string head = Path.Combine(dir, "fade_head.mp4");
+            run(new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-c", "copy", "-frames:v", headFrames.ToString(CultureInfo.InvariantCulture), "-movflags", "+faststart", head }, "vertical fade-out (head)");
 
+            string list = Path.Combine(dir, "fade_list.txt");
+            File.WriteAllText(list, $"file '{head}'\nfile '{tail}'\n");
+            run(new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", output }, "vertical fade-out (concat)");
+
+            foreach (string t in new[] { head, tail, list })
+                File.Delete(t);
+
+            return output;
+        }
+
+        private void run(List<string> args, string what)
+        {
             var psi = new ProcessStartInfo(o.FfmpegPath) { RedirectStandardError = true, UseShellExecute = false };
-            var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-i", input };
-            if (image != null) { args.Add("-i"); args.Add(image); }
-            args.AddRange(new[] { "-filter_complex", BuildFilter(duration, image), "-map", "[v]", "-map", "[a]", "-r", o.Fps.ToString() });
-
-            if (o.Encoder == "h264_videotoolbox")
-                args.AddRange(new[] { "-c:v", "h264_videotoolbox", "-q:v", "65", "-allow_sw", "1" });
-            else
-                args.AddRange(new[] { "-c:v", "libx264", "-preset", o.Preset ?? "slow", "-crf", o.Crf.ToString() });
-
-            args.AddRange(new[] { "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output });
             foreach (string a in args) psi.ArgumentList.Add(a);
 
             using var p = Process.Start(psi)!;
@@ -111,7 +162,7 @@ namespace osu.Desktop.Render
             p.WaitForExit();
 
             if (p.ExitCode != 0)
-                throw new InvalidOperationException($"ffmpeg vertical post-process failed:\n{err.GetAwaiter().GetResult()}");
+                throw new InvalidOperationException($"ffmpeg {what} failed:\n{err.GetAwaiter().GetResult()}");
         }
     }
 }

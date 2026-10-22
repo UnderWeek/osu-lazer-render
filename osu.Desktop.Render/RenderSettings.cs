@@ -18,6 +18,8 @@ namespace osu.Desktop.Render
         TrailStyle,
         Colour,
         BorderStyle,
+        Quality,
+        Codec,
     }
 
     public record SettingDef(string Key, string Default, SettingType Type, string? OsuKey, string Description, double Min = 0, double Max = 1);
@@ -33,8 +35,10 @@ namespace osu.Desktop.Render
             new("Width", "1920", SettingType.Int, null, "video width in pixels", 64, 16384),
             new("Height", "1080", SettingType.Int, null, "video height in pixels", 64, 16384),
             new("Fps", "60", SettingType.Int, null, "frames per second", 1, 480),
-            new("Encoder", "libx264", SettingType.Text, null, "libx264 (quality) or h264_videotoolbox (hardware, fast)"),
-            new("Crf", "18", SettingType.Int, null, "libx264 quality, lower = better/bigger (0..51)", 0, 51),
+            new("Quality", "Balanced", SettingType.Quality, null, "video quality preset: Compact | Balanced | High | Custom (Custom uses Crf / Preset)"),
+            new("Codec", "H.264", SettingType.Codec, null, "H.264 (plays everywhere) or HEVC (about 40% smaller, slower to encode)"),
+            new("Encoder", "libx264", SettingType.Text, null, "software (libx264 / libx265, small files) or hardware (h264_videotoolbox / hevc_videotoolbox, fast, bigger files); Codec picks the family"),
+            new("Crf", "18", SettingType.Int, null, "CRF for Quality = Custom, lower = better/bigger (0..51)", 0, 51),
 
             new("BackgroundDim", "0.7", SettingType.Float01, "DimLevel", "background dim, 0 = bright .. 1 = black"),
             new("BackgroundBlur", "0", SettingType.Float01, "BlurLevel", "background blur, 0 = none .. 1 = max"),
@@ -167,6 +171,24 @@ namespace osu.Desktop.Render
                         case "corners": return "Corners";
                         case "full": return "Full";
                         default: throw new ArgumentException($"{def.Key}: '{raw}' must be None, Corners or Full");
+                    }
+
+                case SettingType.Quality:
+                    switch (raw.ToLowerInvariant())
+                    {
+                        case "compact": return VideoProfile.Compact;
+                        case "balanced": return VideoProfile.Balanced;
+                        case "high": return VideoProfile.High;
+                        case "custom": return VideoProfile.Custom;
+                        default: throw new ArgumentException($"{def.Key}: '{raw}' must be Compact, Balanced, High or Custom");
+                    }
+
+                case SettingType.Codec:
+                    switch (raw.ToLowerInvariant().Replace(".", "").Replace("-", ""))
+                    {
+                        case "h264": case "avc": case "x264": return "H.264";
+                        case "hevc": case "h265": case "x265": return "HEVC";
+                        default: throw new ArgumentException($"{def.Key}: '{raw}' must be H.264 or HEVC");
                     }
 
                 case SettingType.Colour:

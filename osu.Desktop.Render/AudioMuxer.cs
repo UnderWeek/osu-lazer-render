@@ -268,6 +268,15 @@ namespace osu.Desktop.Render
             return result;
         }
 
+        /// <summary>Shorts mode fades the audio in and out together with the video.</summary>
+        private string verticalFades(int frames)
+        {
+            if (!VerticalProcessor.IsEnabled(o)) return string.Empty;
+
+            string fades = VerticalProcessor.AudioFades(o, frames / (double)o.Fps);
+            return fades.Length > 0 ? "," + fades : string.Empty;
+        }
+
         private void muxWithAudio(float[] mix, int frames)
         {
             var psi = new ProcessStartInfo(o.FfmpegPath)
@@ -285,7 +294,7 @@ namespace osu.Desktop.Render
                          "-f", "f32le", "-ar", sample_rate.ToString(), "-ac", "2", "-i", "-",
                          "-map", "0:v:0", "-map", "1:a:0",
                          "-c:v", "copy",
-                         "-af", $"volume={s.MasterVolume.ToString("F3", CultureInfo.InvariantCulture)},alimiter=limit=0.95:level=disabled",
+                         "-af", $"volume={s.MasterVolume.ToString("F3", CultureInfo.InvariantCulture)},alimiter=limit=0.95:level=disabled{verticalFades(frames)}",
                          "-c:a", "aac", "-b:a", "192k", "-ar", sample_rate.ToString(),
                          "-t", (frames / (double)o.Fps).ToString("F4", CultureInfo.InvariantCulture),
                          "-movflags", "+faststart",

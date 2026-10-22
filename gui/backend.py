@@ -25,7 +25,7 @@ DEFAULT_INI = ROOT / "render-settings.default.ini"  # pristine defaults (tracked
 
 # key -> (kind, default)   kinds: int, float, bool, text
 SCHEMA = {
-    "Width": ("int", "1920"), "Height": ("int", "1080"), "Fps": ("int", "60"), "Encoder": ("text", "libx264"), "Crf": ("int", "18"),
+    "Width": ("int", "1920"), "Height": ("int", "1080"), "Fps": ("int", "60"), "Quality": ("text", "Balanced"), "Codec": ("text", "H.264"), "Encoder": ("text", "libx264"), "Crf": ("int", "18"),
     "SkipIntro": ("bool", "false"),
     "BackgroundDim": ("float", "0.7"), "BackgroundBlur": ("float", "0"),
     "BackgroundParallax": ("bool", "true"), "BackgroundParallaxAmount": ("float", "0.5"),
@@ -482,6 +482,8 @@ class Backend(QObject):
             for k in ("CursorTrailSize", "CursorGlowSize"):  # px settings follow the quarter-size preview
                 s[k] = str(max(1, int(round(int(s[k]) / 4))))
             s["Encoder"] = "libx264"
+            s["Quality"] = "Custom"  # the preview is a quick low-res look: fixed CRF, H.264
+            s["Codec"] = "H.264"
             s["Crf"] = "30"
             s["Fps"] = str(min(int(s["Fps"]), 60))  # the preview stays fast: no more than 60 fps
         elif vertical:

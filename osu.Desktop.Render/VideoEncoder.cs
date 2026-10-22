@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -8,7 +9,7 @@ using System.Threading;
 namespace osu.Desktop.Render
 {
     /// <summary>
-    /// Streams raw RGBA frames into an ffmpeg process which encodes H.264.
+    /// Streams raw RGBA frames into an ffmpeg process which encodes H.264 / HEVC (see <see cref="VideoProfile"/>; in vertical mode the Shorts filter graph runs inside the same process).
     /// Frames are written on a background thread so that capturing the next frame overlaps with encoding.
     /// </summary>
     public class VideoEncoder : IDisposable
@@ -35,35 +36,11 @@ namespace osu.Desktop.Render
                 UseShellExecute = false,
             };
 
-            foreach (string a in new[]
-                     {
-                         "-hide_banner", "-loglevel", "error", "-y",
-                         "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{o.RenderWidth}x{o.RenderHeight}", "-framerate", o.Fps.ToString(),
-                         "-i", "-",
-                         "-vf", $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
-                     })
-                psi.ArgumentList.Add(a);
+            var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y" };
+            args.AddRange(inputArgs(o));
+            args.AddRange(outputArgs(o, outputPath));
 
-            // in vertical mode this is only an intermediate file which is re-encoded afterwards: keep it near-lossless.
-            bool vertical = o.Effective.TryGetValue("Vertical", out string? v) && v == "true";
-
-            if (vertical)
-            {
-                foreach (string a in new[] { "-c:v", "libx264", "-preset", o.Preset ?? "veryfast", "-crf", o.Preset != null ? o.Crf.ToString() : "12", "-g", (o.Fps * 4).ToString() })
-                    psi.ArgumentList.Add(a);
-            }
-            else if (o.Encoder == "h264_videotoolbox")
-            {
-                foreach (string a in new[] { "-c:v", "h264_videotoolbox", "-b:v", $"{Math.Max(16, 16 * o.Fps / 60)}M", "-g", (o.Fps * 4).ToString(), "-allow_sw", "1" })
-                    psi.ArgumentList.Add(a);
-            }
-            else
-            {
-                foreach (string a in new[] { "-c:v", o.Encoder, "-preset", o.Preset ?? "fast", "-crf", o.Crf.ToString(), "-g", (o.Fps * 4).ToString() })
-                    psi.ArgumentList.Add(a);
-            }
-
-            foreach (string a in new[] { "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", outputPath })
+            foreach (string a in args)
                 psi.ArgumentList.Add(a);
 
             ffmpeg = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start ffmpeg");
@@ -77,6 +54,38 @@ namespace osu.Desktop.Render
 
             writer = new Thread(writeLoop) { IsBackground = true, Name = "ffmpeg-writer" };
             writer.Start();
+        }
+
+        /// <summary>
+        /// INPUT side: how the captured frames arrive on stdin. Keep everything about the pixel format / frame size here
+        /// (the frame-capture code owns this part).
+        /// </summary>
+        private static IEnumerable<string> inputArgs(RenderOptions o) => new[]
+        {
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{o.RenderWidth}x{o.RenderHeight}", "-framerate", o.Fps.ToString(),
+            "-i", "-",
+        };
+
+        /// <summary>
+        /// OUTPUT side: extra inputs, filter graph, encoder (see <see cref="VideoProfile"/>) and container flags.
+        /// In vertical mode the whole Shorts graph runs here, so the final video is encoded exactly once.
+        /// </summary>
+        private static IEnumerable<string> outputArgs(RenderOptions o, string outputPath)
+        {
+            var a = new List<string>();
+
+            if (VerticalProcessor.IsEnabled(o))
+            {
+                string? image = VerticalProcessor.ResolveImage(o);
+                if (image != null) a.AddRange(new[] { "-i", image });
+                a.AddRange(new[] { "-filter_complex", VerticalProcessor.BuildVideoGraph(o, image), "-map", "[v]" });
+            }
+            else
+                a.AddRange(new[] { "-vf", $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p" });
+
+            a.AddRange(VideoProfile.Args(o));
+            a.AddRange(new[] { "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", outputPath });
+            return a;
         }
 
         private void writeLoop()

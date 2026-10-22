@@ -6,7 +6,7 @@
 Default output is next to the `.osr`, same name, `.mp4` (H.264 + AAC, music and hit sounds included).
 The first run builds the renderer (`osu/osu.Desktop.Render`, Release); later runs are incremental no-ops.
 
-Extra options: `--encoder h264_videotoolbox` (hardware encoder; default `libx264 -crf 18`), `--crf N`,
+Extra options: `--encoder h264_videotoolbox` (hardware encoder), `--quality compact|balanced|high|custom` (default `balanced`), `--codec h264|hevc`, `--crf N` (implies `--quality custom`),
 `--renderer opengl|metal`,
 `--show-window` (debugging; the window is never shown otherwise), `--keep-temp`, `--ffmpeg PATH`.
 
@@ -59,7 +59,26 @@ Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`),
 | Ключ | По умолч. | Что делает | CLI |
 |---|---|---|---|
 | Width / Height / Fps | 1920 / 1080 / 60 | разрешение и частота кадров (в GUI: 30 / 60 / 120 / 144 / 240; предпросмотр ограничен 60 fps) | `--width --height --fps` |
-| Encoder / Crf | libx264 / 18 | кодек (`h264_videotoolbox` - аппаратный) и качество | `--encoder --crf` |
+| Quality | Balanced | пресет качества: Compact / Balanced / High / Custom (таблица ниже) | `--quality` |
+| Codec | H.264 | H.264 (работает везде) или HEVC (файлы примерно на 40% меньше, кодируется в 2-3 раза медленнее; тег `hvc1` - играет в QuickTime/iOS) | `--codec` |
+| Encoder | libx264 | `libx264` (программный, маленькие файлы) или `h264_videotoolbox` (аппаратный, быстро, файлы ~2x больше); для HEVC автоматически `libx265` / `hevc_videotoolbox` | `--encoder` |
+| Crf | 18 | только при `Quality = Custom` (0..51, меньше = лучше и больше) | `--crf` |
+
+
+Пресеты качества (1080p60, 30 с реплея; битрейт видео измерен на реальных рендерах, VMAF - против lossless-копии тех же кадров; 1 Мбит/с = 7.5 МБ/мин видео, звук +1.4 МБ/мин):
+
+| Качество | Кодек / энкодер | Мбит/с | МБ/мин | VMAF | скорость кодирования |
+|---|---|---|---|---|---|
+| Compact | H.264 libx264 (crf 23) | 4.2 | ~31 | 93.2 | не тормозит рендер (~44 fps) |
+| Balanced | H.264 libx264 (crf 19) | 6.6 | ~50 | 96.1 | ~40-50 fps (предел - сам рендер) |
+| High | H.264 libx264 (crf 12) | 15.8 | ~118 | 98.4 | ~40 fps |
+| Compact | HEVC libx265 (crf 25) | 2.6 | ~20 | 92.5 | ~23 fps |
+| Balanced | HEVC libx265 (crf 21) | 4.0 | ~30 | 95.5 | ~22 fps |
+| High | HEVC libx265 (crf 12) | 12.0 | ~90 | 98.2 | ~20 fps |
+| Compact / Balanced / High | H.264 VideoToolbox (-q:v 55 / 64 / 72) | 9.1 / 15.0 / 26.5 | ~68 / 112 / 199 | 92.7 / 95.7 / 97.5 | ~47 fps (GPU) |
+| Compact / Balanced / High | HEVC VideoToolbox (-q:v 56 / 63 / 74) | 6.0 / 8.3 / 18.0 | ~45 / 62 / 135 | 93.8 / 95.3 / 97.9 | ~47 fps (GPU) |
+
+Для файлов поменьше берите программные энкодеры: аппаратный VideoToolbox при том же качестве даёт в 2-3 раза больший файл. x264 использует `-tune animation` и `aq-mode=3` (больше бит тёмным участкам), это даёт лучший VMAF на бит для игрового видео. Старые настройки `Crf` / `Encoder` из личного ini продолжают работать при `Quality = Custom`.
 | BackgroundDim | 0.7 | затемнение фона 0..1 | `--dim` |
 | BackgroundBlur | 0 | размытие фона 0..1 | `--blur` |
 | BackgroundParallax / BackgroundParallaxAmount | true / 0.5 | параллакс фона за курсором реплея (только osu!standard); сила 0..1: 0.5 по умолчанию (заметно), 1 как в меню osu! | `--set` |
@@ -120,8 +139,11 @@ play/pause/seek; воспроизведение в окне зависит от 
 Новые флаги рендерера: `--info` (JSON о реплее), `--list-skins --json`, `--start СЕК` (симуляция без отрисовки до этого момента, счёт/комбо совпадают с полным рендером), `--preset`.
 
 Вертикальный режим (`--vertical [--vertical-image logo.png]` или `Vertical = true` и ключи `Vertical*` в ini): размытый кадр на фоне, видео по центру,
-необязательная картинка (fade in/out), fade-in/out видео и звука. Исходник рендерится в 1920x1080, затем ffmpeg собирает 1080x1920
-(`h264_videotoolbox -q:v 65` или `libx264 -crf -preset slow`, без `reverse`/`areverse` - fade-out считается по длительности из ffprobe).
+необязательная картинка (fade in/out), fade-in/out видео и звука. Один проход: фильтр-граф (фон, видео, картинка, fade-in) выполняется прямо в том же ffmpeg,
+в который идут кадры рендера, поэтому итоговое 1080x1920 кодируется один раз с выбранным `Quality` / `Codec` (промежуточного near-lossless файла больше нет).
+Длина ролика во время рендера неизвестна (реплей заканчивается по событию игры), поэтому fade-out видео делается после рендера: перекодируются только последний GOP (до 4 с)
+плюс секунды fade-out, остальное копируется без потерь (`-c copy`) и склеивается. Этот кусок кодируется второй раз (потеря качества пренебрежимо мала, только на последних секундах).
+Fade звука считается по длительности и применяется при сведении звука.
 
 | Ключ | По умолч. | Что делает | CLI |
 |---|---|---|---|

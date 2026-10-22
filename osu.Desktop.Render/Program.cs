@@ -95,19 +95,14 @@ namespace osu.Desktop.Render
 
             try
             {
-                bool vertical = options.Effective["Vertical"] == "true";
-                string finalOutput = options.OutputPath;
-
-                if (vertical)
-                    options.OutputPath = Path.Combine(options.TempDirectory, "normal.mp4");
+                if (VerticalProcessor.IsEnabled(options))
+                {
+                    // the vertical graph already ran inside the encoder; only the fade-out (needs the final length) is added here.
+                    Console.WriteLine($"Vertical fade-out ({options.Effective["VerticalWidth"]}x{options.Effective["VerticalHeight"]}, {session.FrameTrackTimes.Count / (double)options.Fps:F1}s)...");
+                    session.VideoOnlyPath = new VerticalProcessor(options).ApplyFadeOut(session.VideoOnlyPath!, Path.Combine(options.TempDirectory, "video_faded.mp4"), session.FrameTrackTimes.Count);
+                }
 
                 new AudioMuxer(options, session).Run();
-
-                if (vertical)
-                {
-                    new VerticalProcessor(options).Run(options.OutputPath, finalOutput);
-                    options.OutputPath = finalOutput;
-                }
             }
             catch (Exception e)
             {

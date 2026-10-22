@@ -131,7 +131,7 @@ namespace osu.Desktop.Render
             Width = int.Parse(Effective["Width"]) & ~1; // yuv420p needs even dimensions
             Height = int.Parse(Effective["Height"]) & ~1;
             Fps = int.Parse(Effective["Fps"]);
-            Encoder = Effective["Encoder"];
+            Encoder = VideoProfile.EncoderName(this);
             Crf = int.Parse(Effective["Crf"]);
         }
 
@@ -168,6 +168,8 @@ namespace osu.Desktop.Render
                     case "--width": o.set(o.CliLayer, "Width", next()); break;
                     case "--height": o.set(o.CliLayer, "Height", next()); break;
                     case "--fps": o.set(o.CliLayer, "Fps", next()); break;
+                    case "--quality": o.set(o.CliLayer, "Quality", next()); break;
+                    case "--codec": o.set(o.CliLayer, "Codec", next()); break;
                     case "--encoder": o.set(o.CliLayer, "Encoder", next()); break;
                     case "--crf": o.set(o.CliLayer, "Crf", next()); break;
                     case "--skin": o.set(o.CliLayer, "Skin", next()); break;
@@ -245,6 +247,10 @@ namespace osu.Desktop.Render
                 o.ConfigPath = userFile;
             }
 
+            // an explicit --crf means "I pick the quality myself" unless a preset was also requested on the command line.
+            if (o.CliLayer.ContainsKey("Crf") && !o.CliLayer.ContainsKey("Quality"))
+                o.CliLayer["Quality"] = VideoProfile.Custom;
+
             o.Resolve(null);
 
             if (o.ListSkins)
@@ -278,7 +284,8 @@ namespace osu.Desktop.Render
                           [--no-storyboard] [--video] [--skip-intro] [--duration-limit SECONDS] [--start SECONDS]
                           [--vertical] [--vertical-image FILE.png] [--preset ultrafast..slow]
                           [--config FILE] [--set Key=Value] [--use-user-settings]
-                          [--encoder libx264|h264_videotoolbox] [--crf 18]
+                          [--quality compact|balanced|high|custom] [--codec h264|hevc]
+                          [--encoder libx264|h264_videotoolbox] [--crf 18 (with --quality custom)]
        render.sh --list-skins [--json]
        render.sh replay.osr --info   (prints JSON)
 Settings live in render-settings.ini (see README.md); command line options override the file.";

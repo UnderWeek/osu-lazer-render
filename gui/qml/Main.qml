@@ -29,6 +29,7 @@ ApplicationWindow {
     property bool useLightTheme: !Theme.dark
     onUseLightThemeChanged: Theme.dark = !useLightTheme
     readonly property bool vertical: backend.settings.Vertical === true
+    readonly property bool customQuality: backend.settings.Quality === "Custom"
     readonly property bool cursorTrail: backend.settings.CursorTrailStyle !== "Skin"
     readonly property bool cursorGlow: backend.settings.CursorGlow === true
 
@@ -142,10 +143,18 @@ ApplicationWindow {
                                 options: [{ text: "30", value: "30" }, { text: "60", value: "60" }, { text: "120", value: "120" }, { text: "144", value: "144" }, { text: "240", value: "240" }]
                             }
                             SettingCombo {
-                                key: "Encoder"; label: "Кодек"
-                                options: [{ text: "libx264 — лучшее качество", value: "libx264" }, { text: "h264_videotoolbox — быстро (GPU)", value: "h264_videotoolbox" }]
+                                key: "Quality"; label: "Качество"
+                                options: [{ text: "Компактное — самые маленькие файлы", value: "Compact" }, { text: "Сбалансированное (рекомендуется)", value: "Balanced" }, { text: "Высокое — почти без потерь", value: "High" }, { text: "Своё (CRF)", value: "Custom" }]
                             }
-                            SettingNumber { key: "Crf"; label: "Качество (CRF)"; description: "меньше — лучше, 18 ≈ без потерь"; from: 0; to: 51 }
+                            SettingCombo {
+                                key: "Codec"; label: "Кодек"
+                                options: [{ text: "H.264 — работает везде", value: "H.264" }, { text: "HEVC (H.265) — файлы меньше примерно на 40%, кодируется медленнее", value: "HEVC" }]
+                            }
+                            SettingCombo {
+                                key: "Encoder"; label: "Энкодер"
+                                options: [{ text: "Программный (libx264 / libx265) — маленькие файлы", value: "libx264" }, { text: "Аппаратный (VideoToolbox) — быстро, файлы больше", value: "h264_videotoolbox" }]
+                            }
+                            SettingNumber { visible: win.customQuality; key: "Crf"; label: "CRF"; description: "меньше — лучше и больше; для H.264 18 ≈ без потерь, для HEVC ~21"; from: 0; to: 51 }
                             SettingSwitch { key: "SkipIntro"; label: "Пропустить интро"; description: "Старт за ~1 с до первого объекта, как кнопка SKIP" }
                         }
 
