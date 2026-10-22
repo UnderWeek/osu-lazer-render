@@ -28,6 +28,7 @@ SCHEMA = {
     "Width": ("int", "1920"), "Height": ("int", "1080"), "Fps": ("int", "60"), "Encoder": ("text", "libx264"), "Crf": ("int", "18"),
     "SkipIntro": ("bool", "false"),
     "BackgroundDim": ("float", "0.7"), "BackgroundBlur": ("float", "0"),
+    "BackgroundParallax": ("bool", "true"), "BackgroundParallaxAmount": ("float", "0.1"),
     "ShowStoryboard": ("bool", "true"), "ShowVideo": ("bool", "false"), "BeatmapSkins": ("bool", "true"),
     "BeatmapColours": ("bool", "true"), "BeatmapHitsounds": ("bool", "true"), "LightenDuringBreaks": ("bool", "true"),
     "FadePlayfieldWhenHealthLow": ("bool", "true"),

@@ -37,6 +37,8 @@ namespace osu.Desktop.Render
 
             new("BackgroundDim", "0.7", SettingType.Float01, "DimLevel", "background dim, 0 = bright .. 1 = black"),
             new("BackgroundBlur", "0", SettingType.Float01, "BlurLevel", "background blur, 0 = none .. 1 = max"),
+            new("BackgroundParallax", "true", SettingType.Bool, null, "background parallax following the replay cursor (osu!standard only)"),
+            new("BackgroundParallaxAmount", "0.1", SettingType.Float01, null, "parallax strength, 0..1 (0.1 = osu! gameplay feel, 1 = osu! menu strength)"),
             new("ShowStoryboard", "true", SettingType.Bool, "ShowStoryboard", "show the beatmap storyboard (and video, see ShowVideo)"),
             new("ShowVideo", "false", SettingType.Bool, null, "show the beatmap video (implies ShowStoryboard, the video file is copied from your library)"),
             new("BeatmapSkins", "true", SettingType.Bool, "BeatmapSkins", "use skins bundled with beatmaps"),
