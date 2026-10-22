@@ -391,7 +391,7 @@ namespace osu.Desktop.Render
                 options.RenderHeight = size.Height;
                 Console.WriteLine($"Render surface: {size.Width}x{size.Height}" + (size.Width != options.Width ? $" (downscaled to {options.Width}x{options.Height})" : string.Empty));
 
-                player = new RenderReplayPlayer(score, renderHost.Clock, onJudgement, options.Effective["ShowLeaderboard"] == "true", options.Effective["ShowHealthDisplay"] == "true", options.Effective["SkipIntro"] == "true");
+                player = new RenderReplayPlayer(score, renderHost.Clock, onJudgement, options.Effective["ShowLeaderboard"] == "true", options.Effective["ShowHealthDisplay"] == "true", options.Effective["SkipIntro"] == "true", CursorEffectsConfig.FromSettings(options.Effective, options.Width));
                 screenStack.Push(player);
                 playerPushed = true;
                 return;

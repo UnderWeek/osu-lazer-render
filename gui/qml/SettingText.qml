@@ -9,6 +9,8 @@ Item {
     property string key
     property string label
     property string placeholder: ""
+    property bool browsable: true   // folder button (file paths)
+    property bool swatch: false     // colour preview for hex values
     signal browse
     Layout.fillWidth: true
     implicitHeight: 92
@@ -20,6 +22,12 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            Rectangle {
+                visible: root.swatch
+                width: 32; height: 32; radius: 16
+                color: /^#[0-9a-fA-F]{6}$/.test(tf.text) ? tf.text : "transparent"
+                border.color: Theme.outline; border.width: 1
+            }
             TextField {
                 id: tf
                 Layout.fillWidth: true
@@ -28,8 +36,8 @@ Item {
                 Material.containerStyle: Material.Outlined
                 onEditingFinished: backend.setSetting(root.key, text)
             }
-            M3Button { icon_: Icons.folder_open; variant: "tonal"; onClicked: root.browse() }
-            M3Button { icon_: Icons.close; variant: "icon"; enabled: tf.text !== ""; onClicked: backend.setSetting(root.key, "") }
+            M3Button { visible: root.browsable; icon_: Icons.folder_open; variant: "tonal"; onClicked: root.browse() }
+            M3Button { visible: root.browsable; icon_: Icons.close; variant: "icon"; enabled: tf.text !== ""; onClicked: backend.setSetting(root.key, "") }
         }
     }
     Binding { target: tf; property: "text"; value: String(backend.settings[root.key] ?? ""); when: !tf.activeFocus; restoreMode: Binding.RestoreNone }

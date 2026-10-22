@@ -15,6 +15,8 @@ namespace osu.Desktop.Render
         Text,
         Hud,
         Path,
+        TrailStyle,
+        Colour,
     }
 
     public record SettingDef(string Key, string Default, SettingType Type, string? OsuKey, string Description, double Min = 0, double Max = 1);
@@ -74,6 +76,16 @@ namespace osu.Desktop.Render
             new("VerticalFadeIn", "3", SettingType.Float, null, "video+audio fade-in from black/silence (s)", 0, 3600),
             new("VerticalFadeOut", "3", SettingType.Float, null, "video+audio fade-out at the end (s)", 0, 3600),
 
+            new("CursorTrailStyle", "Skin", SettingType.TrailStyle, null, "cursor trail: Skin (unchanged) | Rainbow | Color"),
+            new("CursorTrailLength", "300", SettingType.Int, null, "custom trail lifetime in ms", 50, 3000),
+            new("CursorTrailSize", "24", SettingType.Int, null, "custom trail width in pixels", 2, 400),
+            new("CursorTrailColor", "#FF66AA", SettingType.Colour, null, "trail colour for CursorTrailStyle = Color (hex)"),
+            new("CursorGlow", "false", SettingType.Bool, null, "soft additive halo following the cursor"),
+            new("CursorGlowColor", "#FF66AA", SettingType.Colour, null, "glow colour (hex)"),
+            new("CursorGlowSize", "90", SettingType.Int, null, "glow diameter in pixels", 4, 1000),
+            new("CursorClickRipple", "false", SettingType.Bool, null, "expanding ring at the cursor on every key press"),
+            new("CursorClickPulse", "false", SettingType.Bool, null, "the glow pulses (1.3x) on every key press"),
+
             new("UseUserSettings", "false", SettingType.Bool, null, "take unspecified settings from your game.ini instead of osu! defaults"),
         };
 
@@ -116,6 +128,21 @@ namespace osu.Desktop.Render
 
                 case SettingType.Path:
                     return raw;
+
+                case SettingType.TrailStyle:
+                    switch (raw.ToLowerInvariant())
+                    {
+                        case "skin": return "Skin";
+                        case "rainbow": return "Rainbow";
+                        case "color": case "colour": return "Color";
+                        default: throw new ArgumentException($"{def.Key}: '{raw}' must be Skin, Rainbow or Color");
+                    }
+
+                case SettingType.Colour:
+                    string hex = raw.TrimStart('#');
+                    if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+                        throw new ArgumentException($"{def.Key}: '{raw}' is not a hex colour like #FF66AA");
+                    return "#" + hex.ToUpperInvariant();
 
                 default:
                     if (raw.Length == 0) throw new ArgumentException($"{def.Key}: empty value");

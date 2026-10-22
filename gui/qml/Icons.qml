@@ -24,5 +24,6 @@ QtObject {
     readonly property string expand_less: "\ue5ce"
     readonly property string restart_alt: "\uf053"
     readonly property string save: "\ue161"
+    readonly property string mouse: "\ue323"
     readonly property string stop_circle: "\uef71"
 }

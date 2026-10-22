@@ -29,6 +29,8 @@ ApplicationWindow {
     property bool useLightTheme: !Theme.dark
     onUseLightThemeChanged: Theme.dark = !useLightTheme
     readonly property bool vertical: backend.settings.Vertical === true
+    readonly property bool cursorTrail: backend.settings.CursorTrailStyle !== "Skin"
+    readonly property bool cursorGlow: backend.settings.CursorGlow === true
 
     // ------------------------------------------------------------------ top app bar
     header: ToolBar {
@@ -75,7 +77,8 @@ ApplicationWindow {
                     { glyph: Icons.palette, label: "Скин" },
                     { glyph: Icons.dashboard, label: "HUD" },
                     { glyph: Icons.music_note, label: "Звук" },
-                    { glyph: Icons.smartphone, label: "Shorts" }
+                    { glyph: Icons.smartphone, label: "Shorts" },
+                    { glyph: Icons.mouse, label: "Курсор" }
                 ]
                 RailButton {
                     required property var modelData
@@ -108,11 +111,11 @@ ApplicationWindow {
                     Layout.bottomMargin: 8
                     spacing: 0
                     Label {
-                        text: ["Видео", "Фон", "Скин", "HUD", "Звук", "Вертикальный режим"][win.section]
+                        text: ["Видео", "Фон", "Скин", "HUD", "Звук", "Вертикальный режим", "Курсор"][win.section]
                         font.pixelSize: 18; font.weight: Font.Medium; color: Theme.fgSurface
                     }
                     Label {
-                        text: ["Разрешение, кодек, интро", "Затемнение, размытие, сториборд", "Оформление игры", "Элементы интерфейса", "Громкость и панорама", "Формат Shorts / Reels"][win.section]
+                        text: ["Разрешение, кодек, интро", "Затемнение, размытие, сториборд", "Оформление игры", "Элементы интерфейса", "Громкость и панорама", "Формат Shorts / Reels", "Шлейф, свечение, клики (не зависит от скина)"][win.section]
                         font.pixelSize: 12; color: Theme.fgSurfaceVariant
                     }
                 }
@@ -240,6 +243,39 @@ ApplicationWindow {
                                 SettingNumber { key: "VerticalFadeIn"; label: "Fade-in видео и звука"; isInt: false; from: 0; to: 3600; suffix: "с" }
                                 SettingNumber { key: "VerticalFadeOut"; label: "Fade-out видео и звука"; isInt: false; from: 0; to: 3600; suffix: "с" }
                             }
+                        }
+
+                        // ---- Курсор
+                        ColumnLayout {
+                            visible: win.section === 6
+                            Layout.fillWidth: true
+                            spacing: 4
+                            SettingCombo {
+                                key: "CursorTrailStyle"; label: "Шлейф курсора"
+                                options: [{ text: "Из скина (без изменений)", value: "Skin" }, { text: "Радужный", value: "Rainbow" }, { text: "Один цвет", value: "Color" }]
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                enabled: win.cursorTrail
+                                opacity: win.cursorTrail ? 1 : 0.5
+                                SettingSlider { key: "CursorTrailLength"; label: "Длина шлейфа, мс"; from: 50; to: 1500; stepSize: 10; decimals: 0 }
+                                SettingSlider { key: "CursorTrailSize"; label: "Толщина шлейфа, px"; from: 4; to: 100; stepSize: 1; decimals: 0 }
+                                SettingText { key: "CursorTrailColor"; label: "Цвет шлейфа (для «Один цвет»)"; placeholder: "#FF66AA"; browsable: false; swatch: true }
+                            }
+                            SectionHeader { text: "СВЕЧЕНИЕ" }
+                            SettingSwitch { key: "CursorGlow"; label: "Свечение вокруг курсора"; description: "Мягкое аддитивное гало" }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                enabled: win.cursorGlow
+                                opacity: win.cursorGlow ? 1 : 0.5
+                                SettingText { key: "CursorGlowColor"; label: "Цвет свечения"; placeholder: "#FF66AA"; browsable: false; swatch: true }
+                                SettingSlider { key: "CursorGlowSize"; label: "Размер свечения, px"; from: 20; to: 400; stepSize: 1; decimals: 0 }
+                            }
+                            SectionHeader { text: "КЛИКИ" }
+                            SettingSwitch { key: "CursorClickRipple"; label: "Волна при клике"; description: "Кольцо расходится от курсора за 400 мс" }
+                            SettingSwitch { key: "CursorClickPulse"; label: "Пульс при клике"; description: "Свечение вспыхивает 1.3x и затухает за 150 мс" }
                         }
                         Item { Layout.preferredHeight: 8 }
                     }

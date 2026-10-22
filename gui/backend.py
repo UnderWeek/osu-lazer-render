@@ -37,6 +37,9 @@ SCHEMA = {
     "HitLighting": ("bool", "true"),
     "MusicVolume": ("float", "1.0"), "HitsoundVolume": ("float", "0.6"), "MasterVolume": ("float", "1.0"),
     "PositionalHitsoundsLevel": ("float", "0.2"),
+    "CursorTrailStyle": ("text", "Skin"), "CursorTrailLength": ("int", "300"), "CursorTrailSize": ("int", "24"),
+    "CursorTrailColor": ("text", "#FF66AA"), "CursorGlow": ("bool", "false"), "CursorGlowColor": ("text", "#FF66AA"),
+    "CursorGlowSize": ("int", "90"), "CursorClickRipple": ("bool", "false"), "CursorClickPulse": ("bool", "false"),
     "Vertical": ("bool", "false"), "VerticalWidth": ("int", "1080"), "VerticalHeight": ("int", "1920"),
     "VerticalBlurSigma": ("float", "30"), "VerticalImage": ("text", ""), "VerticalImageGap": ("int", "16"),
     "VerticalImageMaxWidth": ("int", "0"), "VerticalImageFadeInStart": ("float", "2"), "VerticalImageFadeInDuration": ("float", "2"),
@@ -471,6 +474,8 @@ class Backend(QObject):
             else:
                 s["Width"] = q(s["Width"])
                 s["Height"] = q(s["Height"])
+            for k in ("CursorTrailSize", "CursorGlowSize"):  # px settings follow the quarter-size preview
+                s[k] = str(max(1, int(round(int(s[k]) / 4))))
             s["Encoder"] = "libx264"
             s["Crf"] = "30"
         elif vertical:

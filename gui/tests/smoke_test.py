@@ -167,6 +167,13 @@ if replay:
     win.setProperty("section", 2)
     settle(300)
     shot("7-skin-section")
+    backend.setSetting("CursorTrailStyle", "Rainbow")
+    backend.setSetting("CursorGlow", True)
+    win.setProperty("section", 6)
+    settle(300)
+    shot("10-cursor-section")
+    backend.setSetting("CursorTrailStyle", "Skin")
+    backend.setSetting("CursorGlow", False)
     # light theme
     win.setProperty("useLightTheme", True)
     settle(500)

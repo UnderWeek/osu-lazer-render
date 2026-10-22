@@ -1,4 +1,8 @@
 using System;
+using System.Linq;
+using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Osu.UI;
+using osu.Game.Rulesets.Osu.UI.Cursor;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
@@ -14,6 +18,7 @@ namespace osu.Desktop.Render
         private readonly Action<JudgementResult> onJudgement;
         private readonly bool showHealth;
         private readonly bool skipIntro;
+        private readonly CursorEffectsConfig? cursorEffects;
         private bool introSkipped;
 
         /// <summary>True while an intro skip was requested but has not been performed yet.</summary>
@@ -39,7 +44,7 @@ namespace osu.Desktop.Render
 
         public double GameplayTime => GameplayClockContainer.CurrentTime;
 
-        public RenderReplayPlayer(Score score, osu.Framework.Timing.IClock deterministicClock, Action<JudgementResult> onJudgement, bool showLeaderboard, bool showHealth, bool skipIntro)
+        public RenderReplayPlayer(Score score, osu.Framework.Timing.IClock deterministicClock, Action<JudgementResult> onJudgement, bool showLeaderboard, bool showHealth, bool skipIntro, CursorEffectsConfig? cursorEffects = null)
             : base(score, new PlayerConfiguration
             {
                 AllowPause = false,
@@ -52,6 +57,7 @@ namespace osu.Desktop.Render
             this.onJudgement = onJudgement;
             this.showHealth = showHealth;
             this.skipIntro = skipIntro;
+            this.cursorEffects = cursorEffects;
             Configuration.ShowLeaderboard = showLeaderboard;
             this.deterministicClock = deterministicClock;
         }
@@ -72,6 +78,17 @@ namespace osu.Desktop.Render
             ReplayOverlay.Alpha = 0;
 
             HUDOverlay.ShowHealthBar.Value = showHealth;
+
+            // skin independent cursor effects: osu!standard only, and only when something is enabled
+            if (cursorEffects is { Any: true } && DrawableRuleset is DrawableOsuRuleset osuRuleset)
+            {
+                AddInternal(new CursorEffectsLayer(cursorEffects,
+                    () => (osuRuleset.Playfield as OsuPlayfield)?.Cursor as OsuCursorContainer,
+                    () => osuRuleset.KeyBindingInputManager.PressedActions.Count(a => a == OsuAction.LeftButton || a == OsuAction.RightButton),
+                    () => osuRuleset.KeyBindingInputManager.CurrentState.Mouse.Position,
+                    () => GameplayRunning,
+                    () => GameplayTime));
+            }
         }
     }
 }
