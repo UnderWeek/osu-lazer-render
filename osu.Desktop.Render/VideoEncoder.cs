@@ -41,7 +41,7 @@ namespace osu.Desktop.Render
                          "-hide_banner", "-loglevel", "error", "-y",
                          "-f", "rawvideo", "-pix_fmt", inputPixelFormat, "-s", $"{o.RenderWidth}x{o.RenderHeight}", "-framerate", o.Fps.ToString(),
                          "-i", "-",
-                         "-vf", nv12 ? "null" : $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                         "-vf", nv12 ? "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709" : $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
                      })
                 psi.ArgumentList.Add(a);
 

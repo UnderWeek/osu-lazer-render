@@ -408,7 +408,16 @@ namespace osu.Desktop.Render
 
                 screenStack.Push(player);
                 playerPushed = true;
+
+                // render offscreen when the GPU path can be used (decided again, with the same inputs, when capturing starts).
+                renderHost.WantOffscreen = wantGpuPath() || Environment.GetEnvironmentVariable("OSU_RENDER_FORCE_OFFSCREEN") == "1";
                 return;
+            }
+
+            if (debugLog && player != null)
+            {
+                if (player.IsLoaded && !dbgLoaded) { dbgLoaded = true; Console.Error.WriteLine($"[dbg] player loaded at frame {renderHost.Clock.FrameIndex} t={Environment.TickCount64 - dbgT0} ms"); }
+                if (player.GameplayRunning && !dbgRunning) { dbgRunning = true; Console.Error.WriteLine($"[dbg] gameplay running at frame {renderHost.Clock.FrameIndex} t={Environment.TickCount64 - dbgT0} ms skipPending={player.SkipPending}"); }
             }
 
             if (!captureStarted && player != null && player.IsLoaded && player.GameplayRunning && !player.SkipPending)
@@ -582,6 +591,9 @@ namespace osu.Desktop.Render
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, FrameInfo> frameInfos = new System.Collections.Concurrent.ConcurrentDictionary<long, FrameInfo>();
         private long lastFrameIndex = long.MaxValue;
         private long lastCapturedIndex;
+        private static readonly bool debugLog = Environment.GetEnvironmentVariable("OSU_RENDER_DEBUG") == "1";
+        private bool dbgLoaded, dbgRunning;
+        private readonly long dbgT0 = Environment.TickCount64;
         private FrameInfo lastInfo;
 
         /// <summary>
@@ -602,6 +614,10 @@ namespace osu.Desktop.Render
 
                     captureStartFrame = frame;
                     captureStarted = true;
+                    renderHost.PaceFrames = false;
+
+                    if (Environment.GetEnvironmentVariable("OSU_RENDER_DEBUG") == "1")
+                        Console.Error.WriteLine($"[dbg] capture starts at frame {frame}, gameplay time {player.GameplayTime:F1} ms, runStartFrame {runStartFrame}");
                     captureWall.Start();
                 }
 
@@ -701,10 +717,7 @@ namespace osu.Desktop.Render
             Directory.CreateDirectory(tmp);
             Session.VideoOnlyPath = Path.Combine(tmp, "video.mp4");
             // GPU side NV12 conversion + asynchronous readback (Metal); everything else falls back to the stock synchronous screenshot.
-            bool gpuPath = Environment.GetEnvironmentVariable("OSU_RENDER_SYNC_READBACK") != "1"
-                           && renderHost.CaptureRenderer != null
-                           && options.RenderWidth == options.Width && options.RenderHeight == options.Height
-                           && AsyncReadback.IsSupported(renderHost.CaptureRenderer, options.RenderWidth, options.RenderHeight);
+            bool gpuPath = wantGpuPath() && MetalPacing.OffscreenActive;
 
             encoder = new VideoEncoder(options, Session.VideoOnlyPath, gpuPath ? "nv12" : "rgba");
 
@@ -713,6 +726,12 @@ namespace osu.Desktop.Render
 
             Console.WriteLine("Gameplay started, capturing frames...");
         }
+
+        private bool wantGpuPath() => Environment.GetEnvironmentVariable("OSU_RENDER_SYNC_READBACK") != "1"
+                                      && Environment.GetEnvironmentVariable("OSU_RENDER_PRESENT") != "1"
+                                      && renderHost.CaptureRenderer != null
+                                      && options.RenderWidth == options.Width && options.RenderHeight == options.Height
+                                      && AsyncReadback.IsSupported(renderHost.CaptureRenderer, options.RenderWidth, options.RenderHeight);
 
         private SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> readTimed()
         {
@@ -757,7 +776,7 @@ namespace osu.Desktop.Render
                 nextReport = captured - captured % options.Fps + options.Fps;
                 double elapsed = Math.Max(0.001, captureWall.Elapsed.TotalSeconds);
                 double speed = captured / (double)options.Fps / elapsed;
-                Console.Write($"\r  {captured / options.Fps}s video, game time {gameTime / 1000:F1}s, {captured / elapsed:F1} fps ({speed:F2}x realtime)   ");
+                Console.Write($"\r  {captured / options.Fps}s video, game time {gameTime / 1000:F1}s, {captured / elapsed:F1} fps (x{speed:F2} realtime)   ");
             }
         }
 

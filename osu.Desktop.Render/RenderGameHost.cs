@@ -178,8 +178,18 @@ namespace osu.Desktop.Render
             return false;
         }
 
+        /// <summary>
+        /// While the game starts up (assets and the player load on background threads in real time) frames are paced to about 60 per second.
+        /// The scene graph is stepped in frames, so frames that fly by at hundreds per second would make everything that finishes loading
+        /// "late" in game time (fades and background dims starting after the video does) and the output would depend on the speed of the GPU.
+        /// </summary>
+        public volatile bool PaceFrames = true;
+
         protected override void UpdateFrame()
         {
+            if (PaceFrames)
+                Thread.Sleep(16);
+
             if (Pipelined && !waitGate(updateGate))
                 return;
 
@@ -201,6 +211,7 @@ namespace osu.Desktop.Render
         public volatile bool SkipDraw;
 
         private bool pacingHandled;
+
 
         protected override void DrawFrame()
         {
@@ -230,6 +241,9 @@ namespace osu.Desktop.Render
                     MetalPacing.Disable(Renderer);
             }
 
+            if (WantOffscreen && !MetalPacing.OffscreenActive && Renderer != null && Window != null)
+                MetalPacing.InstallOffscreen(Renderer, Window.ClientSize.Width, Window.ClientSize.Height);
+
             using var _ = Profiler.Measure("draw(total)");
             base.DrawFrame();
         }
@@ -251,7 +265,13 @@ namespace osu.Desktop.Render
             using var _ = Profiler.Measure("swap(total)");
             FrameRendered?.Invoke();
             using (Profiler.Measure("swap(base)"))
+            {
+                // frames rendered offscreen are never presented (see MetalPacing.InstallOffscreen).
+                if (MetalPacing.OffscreenActive)
+                    return;
+
                 base.Swap();
+            }
         }
 
         private MethodInfo? screenshotMethod;
@@ -268,6 +288,12 @@ namespace osu.Desktop.Render
         }
 
         public IRenderer? CaptureRenderer => Renderer;
+
+        /// <summary>
+        /// Asks for all following frames to be rendered offscreen (no drawables, no presenting). Takes effect on the draw thread as soon as the window has its final size;
+        /// only possible with the Metal renderer, see <see cref="MetalPacing.InstallOffscreen"/>.
+        /// </summary>
+        public volatile bool WantOffscreen;
 
         public Size ClientSizeInPixels => Window?.ClientSize ?? Size.Empty;
 

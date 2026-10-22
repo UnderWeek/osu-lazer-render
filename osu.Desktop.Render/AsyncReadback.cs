@@ -58,7 +58,6 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
         private readonly GraphicsDevice device;
         private readonly CommandList commands;
         private readonly Texture source;
-        private readonly Texture copyOfSource;
         private readonly Texture yTarget, uvTarget;
         private readonly Framebuffer yFramebuffer, uvFramebuffer;
         private readonly Pipeline yPipeline, uvPipeline;
@@ -80,7 +79,7 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
         public Exception? Error => error;
 
         /// <summary>
-        /// Returns whether GPU NV12 conversion is possible with this renderer (Metal, even frame size, 8 bit BGRA/RGBA swapchain).
+        /// Returns whether GPU NV12 conversion is possible with this renderer (Metal, even frame size).
         /// </summary>
         public static bool IsSupported(IRenderer renderer, int width, int height) => probe(renderer, width, height) != null;
 
@@ -96,9 +95,6 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
             if (target == null || target.Width != width || target.Height != height || width % 2 != 0 || height % 2 != 0)
                 return null;
 
-            if (target.Format != PixelFormat.B8G8R8A8UNorm && target.Format != PixelFormat.R8G8B8A8UNorm)
-                return null;
-
             return dev;
         }
 
@@ -110,11 +106,10 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
             this.height = (uint)height;
 
             var factory = device.ResourceFactory;
-            source = device.SwapchainFramebuffer.ColorTargets[0].Target;
             commands = factory.CreateCommandList();
 
-            // the swapchain texture can not be sampled: take a GPU side copy of it first.
-            copyOfSource = factory.CreateTexture(TextureDescription.Texture2D(this.width, this.height, 1, 1, source.Format, TextureUsage.Sampled));
+            // frames are rendered into this texture (BGRA8) instead of the window's drawables, see MetalPacing.
+            source = MetalPacing.OffscreenTexture ?? throw new InvalidOperationException("Offscreen rendering is not active.");
 
             yTarget = factory.CreateTexture(TextureDescription.Texture2D(this.width, this.height, 1, 1, PixelFormat.R8UNorm, TextureUsage.RenderTarget));
             uvTarget = factory.CreateTexture(TextureDescription.Texture2D(this.width / 2, this.height / 2, 1, 1, PixelFormat.R8G8UNorm, TextureUsage.RenderTarget));
@@ -125,7 +120,7 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
                 new ResourceLayoutElementDescription("tex", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
                 new ResourceLayoutElementDescription("samp", ResourceKind.Sampler, ShaderStages.Fragment)));
 
-            resources = factory.CreateResourceSet(new ResourceSetDescription(layout, copyOfSource, device.LinearSampler));
+            resources = factory.CreateResourceSet(new ResourceSetDescription(layout, source, device.LinearSampler));
 
             byte[] code = Encoding.UTF8.GetBytes(msl);
             var vertex = factory.CreateShader(new ShaderDescription(ShaderStages.Vertex, code, "vs_main"));
@@ -177,8 +172,6 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
             {
                 fences[slot].Reset();
                 commands.Begin();
-                commands.CopyTexture(source, copyOfSource);
-
                 commands.SetFramebuffer(yFramebuffer);
                 commands.SetFullViewports();
                 commands.SetPipeline(yPipeline);
@@ -216,6 +209,7 @@ fragment float4 fs_uv(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
                         copyPlane(yStaging[job.Slot], buf, 0, (int)width);
                         copyPlane(uvStaging[job.Slot], buf, (int)(width * height), (int)width);
                     }
+
 
                     free.Release();
 

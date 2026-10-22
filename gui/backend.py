@@ -584,11 +584,12 @@ class Backend(QObject):
             if m and "video," in line:
                 game = float(m.group(1))
                 fps = re.search(r"([\d.]+) fps", line)
+                speed = re.search(r"\(x([\d.]+) realtime\)", line)
                 if self._first_game is None:
                     self._first_game = game
                 span = self._total if self._is_preview else self._total - self._first_game
                 done = (game - self._first_game) / max(0.001, span)
-                self._set_progress(done * 0.94, f"{'Предпросмотр' if self._run_kind == 'preview' else 'Рендер'}: игровое время {game:.1f} с, {fps.group(1) if fps else '?'} fps")
+                self._set_progress(done * 0.94, f"{'Предпросмотр' if self._run_kind == 'preview' else 'Рендер'}: игровое время {game:.1f} с, {fps.group(1) if fps else '?'} fps" + (f", ×{float(speed.group(1)):.1f}" if speed else ""))
                 continue
             self._log.append(line)
             self.logChanged.emit()
