@@ -153,6 +153,8 @@ ApplicationWindow {
                             spacing: 4
                             SettingSlider { key: "BackgroundDim"; label: "Затемнение фона"; percent: true }
                             SettingSlider { key: "BackgroundBlur"; label: "Размытие фона"; percent: true }
+                            SettingSwitch { key: "BackgroundParallax"; label: "Параллакс фона"; description: "Фон смещается за курсором реплея (только osu!standard)" }
+                            SettingSlider { key: "BackgroundParallaxAmount"; label: "Сила параллакса"; percent: true }
                             SettingSwitch { key: "ShowStoryboard"; label: "Сториборд" }
                             SettingSwitch { key: "ShowVideo"; label: "Видео карты"; description: "Включает сториборд, файл копируется из библиотеки" }
                             SettingSwitch { key: "BeatmapSkins"; label: "Скины из карты" }

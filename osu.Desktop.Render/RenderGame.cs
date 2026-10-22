@@ -130,6 +130,9 @@ namespace osu.Desktop.Render
                 loadScore();
 
                 Add(screenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both });
+
+                if (options.Effective["BackgroundParallax"] == "true")
+                    Add(new BackgroundParallaxDriver(screenStack, float.Parse(options.Effective["BackgroundParallaxAmount"], System.Globalization.CultureInfo.InvariantCulture)));
             }
             catch (Exception e)
             {
