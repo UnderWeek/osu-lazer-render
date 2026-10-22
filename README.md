@@ -58,7 +58,7 @@ Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`),
 
 | Ключ | По умолч. | Что делает | CLI |
 |---|---|---|---|
-| Width / Height / Fps | 1920 / 1080 / 60 | разрешение и частота кадров | `--width --height --fps` |
+| Width / Height / Fps | 1920 / 1080 / 60 | разрешение и частота кадров (в GUI: 30 / 60 / 120 / 144 / 240; предпросмотр ограничен 60 fps) | `--width --height --fps` |
 | Encoder / Crf | libx264 / 18 | кодек (`h264_videotoolbox` - аппаратный) и качество | `--encoder --crf` |
 | BackgroundDim | 0.7 | затемнение фона 0..1 | `--dim` |
 | BackgroundBlur | 0 | размытие фона 0..1 | `--blur` |

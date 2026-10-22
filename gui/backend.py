@@ -478,6 +478,7 @@ class Backend(QObject):
                 s[k] = str(max(1, int(round(int(s[k]) / 4))))
             s["Encoder"] = "libx264"
             s["Crf"] = "30"
+            s["Fps"] = str(min(int(s["Fps"]), 60))  # the preview stays fast: no more than 60 fps
         elif vertical:
             s["Width"], s["Height"] = "1920", "1080"
         args = []

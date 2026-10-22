@@ -137,7 +137,10 @@ ApplicationWindow {
                             spacing: 4
                             SettingNumber { key: "Width"; label: "Ширина"; from: 64; to: 16384; suffix: "px" }
                             SettingNumber { key: "Height"; label: "Высота"; from: 64; to: 16384; suffix: "px" }
-                            SettingNumber { key: "Fps"; label: "Кадров в секунду"; from: 1; to: 480 }
+                            SettingCombo {
+                                key: "Fps"; label: "Кадров в секунду"
+                                options: [{ text: "30", value: "30" }, { text: "60", value: "60" }, { text: "120", value: "120" }, { text: "144", value: "144" }, { text: "240", value: "240" }]
+                            }
                             SettingCombo {
                                 key: "Encoder"; label: "Кодек"
                                 options: [{ text: "libx264 — лучшее качество", value: "libx264" }, { text: "h264_videotoolbox — быстро (GPU)", value: "h264_videotoolbox" }]
