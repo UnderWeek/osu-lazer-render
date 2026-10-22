@@ -619,8 +619,9 @@ namespace osu.Desktop.Render
 
             captured += repeat;
 
-            if (captured % options.Fps == 0)
+            if (captured >= Math.Max(nextReport, options.Fps))
             {
+                nextReport = captured - captured % options.Fps + options.Fps;
                 double speed = captured / (double)options.Fps / Math.Max(0.001, captureWall.Elapsed.TotalSeconds);
                 Console.Write($"\r  {captured / options.Fps}s video, game time {gameTime / 1000:F1}s, {captured / Math.Max(0.001, captureWall.Elapsed.TotalSeconds):F1} fps ({speed:F2}x realtime)   ");
             }
@@ -645,6 +646,8 @@ namespace osu.Desktop.Render
             else if (gameTime > hardEndGameTime)
                 finish();
         }
+
+        private long nextReport;
 
         private void finish()
         {

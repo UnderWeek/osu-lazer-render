@@ -49,17 +49,17 @@ namespace osu.Desktop.Render
 
             if (vertical)
             {
-                foreach (string a in new[] { "-c:v", "libx264", "-preset", o.Preset ?? "veryfast", "-crf", o.Preset != null ? o.Crf.ToString() : "12" })
+                foreach (string a in new[] { "-c:v", "libx264", "-preset", o.Preset ?? "veryfast", "-crf", o.Preset != null ? o.Crf.ToString() : "12", "-g", (o.Fps * 4).ToString() })
                     psi.ArgumentList.Add(a);
             }
             else if (o.Encoder == "h264_videotoolbox")
             {
-                foreach (string a in new[] { "-c:v", "h264_videotoolbox", "-b:v", "16M", "-allow_sw", "1" })
+                foreach (string a in new[] { "-c:v", "h264_videotoolbox", "-b:v", $"{Math.Max(16, 16 * o.Fps / 60)}M", "-g", (o.Fps * 4).ToString(), "-allow_sw", "1" })
                     psi.ArgumentList.Add(a);
             }
             else
             {
-                foreach (string a in new[] { "-c:v", o.Encoder, "-preset", o.Preset ?? "fast", "-crf", o.Crf.ToString() })
+                foreach (string a in new[] { "-c:v", o.Encoder, "-preset", o.Preset ?? "fast", "-crf", o.Crf.ToString(), "-g", (o.Fps * 4).ToString() })
                     psi.ArgumentList.Add(a);
             }
 

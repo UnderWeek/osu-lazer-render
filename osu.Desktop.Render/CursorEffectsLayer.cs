@@ -130,6 +130,7 @@ namespace osu.Desktop.Render
         private double pulseStart = double.NegativeInfinity;
         private float unit = 1;
         private Vector2? trailAnchor;
+        private double trailAnchorTime;
 
         private Texture dotTexture = null!;
         private Texture glowTexture = null!;
@@ -301,6 +302,7 @@ namespace osu.Desktop.Render
             if (trailAnchor is not Vector2 from)
             {
                 trailAnchor = pos;
+                trailAnchorTime = now;
                 dots.Add(new Dot { Position = pos, Time = now });
                 return;
             }
@@ -312,18 +314,23 @@ namespace osu.Desktop.Render
             spacing = Math.Max(spacing, dist / 300f);
 
             if (dist < spacing)
-                return; // the anchor stays put so slow movement accumulates distance
+            {
+                // the anchor stays put so slow movement accumulates distance; while standing still its time follows along
+                if (dist < 0.01f) trailAnchorTime = now;
+                return;
+            }
 
             int n = (int)(dist / spacing);
 
             for (int i = 1; i <= n; i++)
             {
                 float t = i * spacing / dist;
-                // interpolate time too, so a flick spreads its dots over the frame instead of stacking them at "now"
-                dots.Add(new Dot { Position = from + delta * t, Time = lastTime + (now - lastTime) * t });
+                // interpolate time too (from the moment the anchor was left), so the dot age depends on the movement and not on the frame rate
+                dots.Add(new Dot { Position = from + delta * t, Time = trailAnchorTime + (now - trailAnchorTime) * t });
             }
 
             trailAnchor = from + delta * (n * spacing / dist);
+            trailAnchorTime = dots[^1].Time;
         }
 
         private void drawTrail(double now)
