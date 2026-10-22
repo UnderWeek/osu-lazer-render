@@ -72,6 +72,7 @@ namespace osu.Desktop.Render
             catch (Exception e)
             {
                 Console.Error.WriteLine($"error: {e.Message}");
+                if (Profiler.Enabled) Console.Error.WriteLine(e);
                 cleanup(options);
                 return 1;
             }

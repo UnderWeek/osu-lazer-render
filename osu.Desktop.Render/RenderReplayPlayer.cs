@@ -113,7 +113,7 @@ namespace osu.Desktop.Render
 
         protected override bool PauseOnFocusLost => false;
 
-        public bool GameplayRunning => LoadedBeatmapSuccessfully && GameplayClockContainer.IsRunning;
+        public bool GameplayRunning => LoadedBeatmapSuccessfully && GameplayClockContainer?.IsRunning == true;
 
         public double GameplayTime => GameplayClockContainer.CurrentTime;
 

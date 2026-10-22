@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using osu.Framework;
 using osu.Framework.Configuration;
 using osu.Framework.Development;
@@ -67,7 +68,7 @@ namespace osu.Desktop.Render
         protected override void SetupConfig(IDictionary<FrameworkSetting, object> defaultOverrides)
         {
             defaultOverrides[FrameworkSetting.AudioDevice] = "No sound";
-            defaultOverrides[FrameworkSetting.ExecutionMode] = ExecutionMode.SingleThread;
+            defaultOverrides[FrameworkSetting.ExecutionMode] = executionMode;
             defaultOverrides[FrameworkSetting.WindowMode] = WindowMode.Windowed;
             defaultOverrides[FrameworkSetting.FrameSync] = FrameSync.Unlimited;
 
@@ -76,7 +77,7 @@ namespace osu.Desktop.Render
             // this storage is exclusively ours, so we can force values.
             Config.SetValue(FrameworkSetting.AudioDevice, "No sound");
             Config.SetValue(FrameworkSetting.VolumeUniversal, 0.0);
-            Config.SetValue(FrameworkSetting.ExecutionMode, ExecutionMode.SingleThread);
+            Config.SetValue(FrameworkSetting.ExecutionMode, executionMode);
             Config.SetValue(FrameworkSetting.WindowMode, WindowMode.Windowed);
             Config.SetValue(FrameworkSetting.FrameSync, FrameSync.Unlimited);
             // the exact size is corrected by the game once the display scale (retina) is known.
@@ -140,22 +141,96 @@ namespace osu.Desktop.Render
         {
         }
 
+        // Update and draw run on their own threads (as in the regular game) but in lock step: the update thread may build frame N+1 while the draw thread
+        // is still drawing frame N, never further ahead. Every frame is drawn exactly once, so the output stays deterministic.
+        private static readonly ExecutionMode executionMode = Environment.GetEnvironmentVariable("OSU_RENDER_PIPELINE") == "1" ? ExecutionMode.MultiThreaded : ExecutionMode.SingleThread;
+
+        public bool Pipelined => executionMode == ExecutionMode.MultiThreaded;
+
+        private readonly SemaphoreSlim updateGate = new SemaphoreSlim(1, int.MaxValue);
+        private readonly SemaphoreSlim drawGate = new SemaphoreSlim(0, int.MaxValue);
+        private volatile bool gatesOpen;
+        private static readonly bool debug = Environment.GetEnvironmentVariable("OSU_RENDER_DEBUG") == "1";
+        private long drawSequence;
+
+        /// <summary>Invoked on the update thread after every completed update frame, with the frame index.</summary>
+        public event Action<long>? UpdateFrameCompleted;
+
+        /// <summary>The update frame which the draw thread is drawing right now (set by <see cref="FrameMarker"/>).</summary>
+        public long DrawnFrame;
+
+        /// <summary>Stops the lock step (used when rendering ends so that neither thread can block forever).</summary>
+        public void OpenGates()
+        {
+            gatesOpen = true;
+            updateGate.Release(1000);
+            drawGate.Release(1000);
+        }
+
+        private bool waitGate(SemaphoreSlim gate)
+        {
+            while (!gatesOpen)
+            {
+                if (gate.Wait(20))
+                    return true;
+            }
+
+            return false;
+        }
+
         protected override void UpdateFrame()
         {
-            Clock.Advance();
-            sceneClock?.ProcessFrame();
-            base.UpdateFrame();
+            if (Pipelined && !waitGate(updateGate))
+                return;
+
+            if (debug && Clock.FrameIndex % 120 == 0) Console.Error.WriteLine($"[dbg] update {Clock.FrameIndex} drawSeq {drawSequence}");
+
+            using (Profiler.Measure("update"))
+            {
+                Clock.Advance();
+                sceneClock?.ProcessFrame();
+                base.UpdateFrame();
+                UpdateFrameCompleted?.Invoke(Clock.FrameIndex);
+            }
+
+            if (Pipelined)
+                drawGate.Release();
         }
 
         /// <summary>When set, most draw calls are skipped (frames before the requested start are simulated but not rendered).</summary>
-        public bool SkipDraw;
+        public volatile bool SkipDraw;
+
+        private bool pacingHandled;
 
         protected override void DrawFrame()
         {
+            if (Pipelined)
+            {
+                using (Profiler.Measure("draw-idle"))
+                {
+                    if (!waitGate(drawGate))
+                        return;
+                }
+
+                // the frame is claimed by the draw thread within microseconds, the update thread may start the next one now.
+                updateGate.Release();
+            }
+
+            drawSequence++;
+            if (debug && drawSequence % 120 == 0) Console.Error.WriteLine($"[dbg] draw {drawSequence} drawn {DrawnFrame}");
+
             // still draw once in a while so texture uploads etc. keep flowing.
-            if (SkipDraw && Clock.FrameIndex % 20 != 0)
+            if (SkipDraw && drawSequence % 20 != 0)
                 return;
 
+            if (!pacingHandled && Renderer != null)
+            {
+                pacingHandled = true;
+                if (Environment.GetEnvironmentVariable("OSU_RENDER_KEEP_PACING") != "1")
+                    MetalPacing.Disable(Renderer);
+            }
+
+            using var _ = Profiler.Measure("draw(total)");
             base.DrawFrame();
         }
 
@@ -173,8 +248,10 @@ namespace osu.Desktop.Render
 
         protected override void Swap()
         {
+            using var _ = Profiler.Measure("swap(total)");
             FrameRendered?.Invoke();
-            base.Swap();
+            using (Profiler.Measure("swap(base)"))
+                base.Swap();
         }
 
         private MethodInfo? screenshotMethod;
@@ -189,6 +266,8 @@ namespace osu.Desktop.Render
 
             return (Image<Rgba32>)screenshotMethod.Invoke(Renderer, null)!;
         }
+
+        public IRenderer? CaptureRenderer => Renderer;
 
         public Size ClientSizeInPixels => Window?.ClientSize ?? Size.Empty;
 

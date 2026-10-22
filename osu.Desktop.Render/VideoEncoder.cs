@@ -23,9 +23,10 @@ namespace osu.Desktop.Render
 
         public long FramesWritten { get; private set; }
 
-        public VideoEncoder(RenderOptions o, string outputPath)
+        public VideoEncoder(RenderOptions o, string outputPath, string inputPixelFormat = "rgba")
         {
-            frameBytes = o.RenderWidth * o.RenderHeight * 4;
+            bool nv12 = inputPixelFormat == "nv12";
+            frameBytes = nv12 ? o.RenderWidth * o.RenderHeight * 3 / 2 : o.RenderWidth * o.RenderHeight * 4;
 
             var psi = new ProcessStartInfo(o.FfmpegPath)
             {
@@ -38,9 +39,9 @@ namespace osu.Desktop.Render
             foreach (string a in new[]
                      {
                          "-hide_banner", "-loglevel", "error", "-y",
-                         "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{o.RenderWidth}x{o.RenderHeight}", "-framerate", o.Fps.ToString(),
+                         "-f", "rawvideo", "-pix_fmt", inputPixelFormat, "-s", $"{o.RenderWidth}x{o.RenderHeight}", "-framerate", o.Fps.ToString(),
                          "-i", "-",
-                         "-vf", $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                         "-vf", nv12 ? "null" : $"scale={o.Width}:{o.Height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
                      })
                 psi.ArgumentList.Add(a);
 

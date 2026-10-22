@@ -43,12 +43,13 @@ namespace osu.Desktop.Render
         private Score? score;
 
         private VideoEncoder? encoder;
-        private bool captureStarted;
+        private AsyncReadback? readback;
+        private volatile bool captureStarted;
         private long captureStartFrame;
         private long captured;
         private long? endAtFrame;
-        private bool finishing;
-        private bool captureArmed;
+        private volatile bool finishing;
+        private volatile bool captureArmed;
         private double playbackRate = 1;
         private long? runStartFrame;
         private bool listed;
@@ -130,6 +131,7 @@ namespace osu.Desktop.Render
                 loadScore();
 
                 Add(screenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both });
+                Add(new FrameMarker(renderHost));
 
                 if (options.Effective["BackgroundParallax"] == "true")
                     Add(new BackgroundParallaxDriver(screenStack, float.Parse(options.Effective["BackgroundParallaxAmount"], System.Globalization.CultureInfo.InvariantCulture)));
@@ -140,6 +142,7 @@ namespace osu.Desktop.Render
             }
 
             renderHost.FrameRendered += onFrameRendered;
+            renderHost.UpdateFrameCompleted += onUpdateFrameCompleted;
         }
 
         /// <summary>
@@ -574,9 +577,20 @@ namespace osu.Desktop.Render
 
         #endregion
 
-        private void onFrameRendered()
+        private readonly record struct FrameInfo(long Index, double TrackTime, bool TrackRunning, double GameTime);
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, FrameInfo> frameInfos = new System.Collections.Concurrent.ConcurrentDictionary<long, FrameInfo>();
+        private long lastFrameIndex = long.MaxValue;
+        private long lastCapturedIndex;
+        private FrameInfo lastInfo;
+
+        /// <summary>
+        /// Update thread, after every update frame: decides whether this frame is part of the video and snapshots everything the video needs to know about it
+        /// (the draw thread may be a frame behind, so it must not look at the live game state).
+        /// </summary>
+        private void onUpdateFrameCompleted(long frame)
         {
-            if (finishing || listed || player == null)
+            if (finishing || listed || player == null || System.Threading.Volatile.Read(ref lastFrameIndex) != long.MaxValue)
                 return;
 
             try
@@ -586,10 +600,91 @@ namespace osu.Desktop.Render
                     if (!captureArmed)
                         return;
 
-                    startCapture();
+                    captureStartFrame = frame;
+                    captureStarted = true;
+                    captureWall.Start();
                 }
 
-                captureFrame();
+                double gameTime = player.GameplayTime;
+                var track = Beatmap.Value.Track;
+                frameInfos[frame] = new FrameInfo(frame, track.CurrentTime, track.IsRunning, gameTime);
+
+                // end conditions
+                long count = frame - captureStartFrame + 1;
+                bool last = false;
+
+                if (options.DurationLimit != null && count >= options.DurationLimit.Value * options.Fps)
+                    last = true;
+                else
+                {
+                    var state = player.GameplayState;
+
+                    if (endAtFrame == null && (state.HasPassed || state.HasFailed || state.HasQuit))
+                    {
+                        double tail = state.HasFailed ? 3.5 : 2.0;
+                        endAtFrame = count + (long)(tail * options.Fps);
+                    }
+
+                    if (endAtFrame != null && count >= endAtFrame)
+                        last = true;
+                    else if (gameTime > hardEndGameTime)
+                        last = true;
+                }
+
+                if (last)
+                    System.Threading.Volatile.Write(ref lastFrameIndex, frame);
+            }
+            catch (Exception e)
+            {
+                fail(e);
+            }
+        }
+
+        /// <summary>Draw thread, right before a frame is presented.</summary>
+        private void onFrameRendered()
+        {
+            if (finishing || listed || player == null || !captureStarted)
+                return;
+
+            try
+            {
+                long index = renderHost.Pipelined ? renderHost.DrawnFrame : renderHost.Clock.FrameIndex;
+
+                if (index < captureStartFrame)
+                    return;
+
+                if (encoder == null)
+                {
+                    startCapture();
+                    lastCapturedIndex = captureStartFrame - 1;
+                }
+
+                // a frame which was not drawn (or a stale marker) becomes a duplicate of the next drawn one.
+                if (index <= lastCapturedIndex)
+                    index = lastCapturedIndex + 1;
+
+                int repeat = (int)(index - lastCapturedIndex);
+                var fr = encoder!;
+
+                if (readback != null)
+                    readback.Request(repeat);
+                else
+                    captureSync(fr, repeat);
+
+                for (long i = lastCapturedIndex + 1; i <= index; i++)
+                {
+                    if (frameInfos.TryRemove(i, out var info))
+                        lastInfo = info;
+
+                    Session.FrameTrackTimes.Add(lastInfo.TrackTime);
+                    Session.FrameTrackRunning.Add(lastInfo.TrackRunning);
+                }
+
+                lastCapturedIndex = index;
+                afterCapture(repeat, lastInfo.GameTime);
+
+                if (index >= System.Threading.Volatile.Read(ref lastFrameIndex))
+                    finish();
             }
             catch (Exception e)
             {
@@ -599,35 +694,37 @@ namespace osu.Desktop.Render
 
         private void startCapture()
         {
-            captureStarted = true;
-            captureStartFrame = renderHost.Clock.FrameIndex;
-            captureWall.Start();
+            Profiler.Reset();
+            captureWall.Restart();
 
             string tmp = options.TempDirectory;
             Directory.CreateDirectory(tmp);
             Session.VideoOnlyPath = Path.Combine(tmp, "video.mp4");
-            encoder = new VideoEncoder(options, Session.VideoOnlyPath);
+            // GPU side NV12 conversion + asynchronous readback (Metal); everything else falls back to the stock synchronous screenshot.
+            bool gpuPath = Environment.GetEnvironmentVariable("OSU_RENDER_SYNC_READBACK") != "1"
+                           && renderHost.CaptureRenderer != null
+                           && options.RenderWidth == options.Width && options.RenderHeight == options.Height
+                           && AsyncReadback.IsSupported(renderHost.CaptureRenderer, options.RenderWidth, options.RenderHeight);
+
+            encoder = new VideoEncoder(options, Session.VideoOnlyPath, gpuPath ? "nv12" : "rgba");
+
+            if (gpuPath)
+                readback = new AsyncReadback(renderHost.CaptureRenderer!, encoder, options.RenderWidth, options.RenderHeight);
 
             Console.WriteLine("Gameplay started, capturing frames...");
         }
 
-        private void captureFrame()
+        private SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> readTimed()
         {
-            long frameIndex = renderHost.Clock.FrameIndex - captureStartFrame;
+            using (Profiler.Measure("readback"))
+                return renderHost.ReadBackbuffer();
+        }
 
-            // frames missed because of skipped draws are filled with duplicates.
-            int repeat = (int)(frameIndex - captured + 1);
-            if (repeat < 1) return;
-
-            double gameTime = player!.GameplayTime;
-            var track = Beatmap.Value.Track;
-            double trackTime = track.CurrentTime;
-            bool trackRunning = track.IsRunning;
-            var fr = encoder!;
-
+        private void captureSync(VideoEncoder fr, int repeat)
+        {
             byte[] buf = fr.Rent();
 
-            using (var img = renderHost.ReadBackbuffer())
+            using (var img = readTimed())
             {
                 var image = img;
                 if (image.Width != options.RenderWidth || image.Height != options.RenderHeight)
@@ -645,49 +742,23 @@ namespace osu.Desktop.Render
                             System.Runtime.InteropServices.MemoryMarshal.AsBytes(acc.GetRowSpan(y)).CopyTo(target.AsSpan(y * rowBytes, rowBytes));
                     });
                 }
-
             }
 
-            // alpha is irrelevant for the video but make sure it is opaque.
-            fr.Submit(buf, repeat);
+            using (Profiler.Measure("submit"))
+                fr.Submit(buf, repeat);
+        }
 
-            for (int i = 0; i < repeat; i++)
-            {
-                Session.FrameTrackTimes.Add(i == repeat - 1 ? trackTime : lastTrackTime);
-                Session.FrameTrackRunning.Add(i == repeat - 1 ? trackRunning : lastTrackRunning);
-            }
-
-            lastTrackTime = trackTime;
-            lastTrackRunning = trackRunning;
-
+        private void afterCapture(int repeat, double gameTime)
+        {
             captured += repeat;
 
             if (captured >= Math.Max(nextReport, options.Fps))
             {
                 nextReport = captured - captured % options.Fps + options.Fps;
-                double speed = captured / (double)options.Fps / Math.Max(0.001, captureWall.Elapsed.TotalSeconds);
-                Console.Write($"\r  {captured / options.Fps}s video, game time {gameTime / 1000:F1}s, {captured / Math.Max(0.001, captureWall.Elapsed.TotalSeconds):F1} fps ({speed:F2}x realtime)   ");
+                double elapsed = Math.Max(0.001, captureWall.Elapsed.TotalSeconds);
+                double speed = captured / (double)options.Fps / elapsed;
+                Console.Write($"\r  {captured / options.Fps}s video, game time {gameTime / 1000:F1}s, {captured / elapsed:F1} fps ({speed:F2}x realtime)   ");
             }
-
-            // end conditions
-            if (options.DurationLimit != null && captured >= options.DurationLimit.Value * options.Fps)
-            {
-                finish();
-                return;
-            }
-
-            var state = player.GameplayState;
-
-            if (endAtFrame == null && (state.HasPassed || state.HasFailed || state.HasQuit))
-            {
-                double tail = state.HasFailed ? 3.5 : 2.0;
-                endAtFrame = captured + (long)(tail * options.Fps);
-            }
-
-            if (endAtFrame != null && captured >= endAtFrame)
-                finish();
-            else if (gameTime > hardEndGameTime)
-                finish();
         }
 
         private long nextReport;
@@ -699,9 +770,12 @@ namespace osu.Desktop.Render
             finishing = true;
             Console.WriteLine();
             Console.WriteLine($"Captured {captured} frames, finishing video...");
+            Profiler.Report(captured);
+            if (Profiler.Enabled) Console.WriteLine($"  wall per frame      {captureWall.Elapsed.TotalMilliseconds / Math.Max(1, captured),7:F2} ms");
 
             try
             {
+                readback?.Drain();
                 encoder!.Complete();
                 Session.Completed = true;
             }
@@ -710,6 +784,7 @@ namespace osu.Desktop.Render
                 Session.Error = e;
             }
 
+            renderHost.OpenGates();
             Schedule(() => renderHost.Exit());
         }
 
@@ -722,12 +797,14 @@ namespace osu.Desktop.Render
 
             try
             {
+                readback?.Dispose();
                 encoder?.Dispose();
             }
             catch
             {
             }
 
+            renderHost.OpenGates();
             Schedule(() => renderHost.Exit());
         }
 
