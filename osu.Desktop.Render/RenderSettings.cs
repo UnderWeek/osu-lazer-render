@@ -17,6 +17,7 @@ namespace osu.Desktop.Render
         Path,
         TrailStyle,
         Colour,
+        BorderStyle,
     }
 
     public record SettingDef(string Key, string Default, SettingType Type, string? OsuKey, string Description, double Min = 0, double Max = 1);
@@ -53,6 +54,25 @@ namespace osu.Desktop.Render
             new("ShowLeaderboard", "true", SettingType.Bool, "GameplayLeaderboard", "the score panel on the left"),
             new("ShowKeyCounter", "true", SettingType.Bool, "KeyOverlay", "key counter"),
             new("ShowHealthDisplay", "true", SettingType.Bool, null, "health bar"),
+            new("ShowScoreCounter", "true", SettingType.Bool, null, "score counter"),
+            new("ShowAccuracyCounter", "true", SettingType.Bool, null, "accuracy counter"),
+            new("ShowComboCounter", "true", SettingType.Bool, null, "combo counter"),
+            new("ShowPerformanceCounter", "true", SettingType.Bool, null, "PP counter"),
+            new("ShowHitErrorMeter", "true", SettingType.Bool, null, "hit error meter(s)"),
+            new("ShowSongProgress", "true", SettingType.Bool, null, "song progress bar"),
+            new("ShowModDisplay", "true", SettingType.Bool, null, "mod icons"),
+            new("ShowJudgementCounter", "true", SettingType.Bool, null, "judgement counter (300/100/50/miss counts)"),
+            new("ShowBpmCounter", "true", SettingType.Bool, null, "BPM counter"),
+            new("ShowClicksPerSecond", "true", SettingType.Bool, null, "clicks per second counter"),
+            new("ShowPlayerAvatar", "true", SettingType.Bool, null, "player avatar / flag"),
+            new("ShowUnstableRate", "true", SettingType.Bool, null, "unstable rate counter"),
+            new("SnakingInSliders", "true", SettingType.Bool, null, "sliders snake in (osu!std)"),
+            new("SnakingOutSliders", "true", SettingType.Bool, null, "sliders snake out (osu!std)"),
+            new("ShowCursorRipples", "false", SettingType.Bool, null, "ripples under the cursor on key press (osu!std)"),
+            new("ShowCursorTrail", "true", SettingType.Bool, null, "the skin's cursor trail (osu!std)"),
+            new("HitAnimations", "true", SettingType.Bool, null, "hit / miss animations of objects (osu!std)"),
+            new("ShowJudgements", "true", SettingType.Bool, null, "300/100/50/miss pop-ups on the playfield"),
+            new("PlayfieldBorderStyle", "None", SettingType.BorderStyle, null, "playfield border: None | Corners | Full (osu!std)"),
             new("GameplayCursorSize", "1.0", SettingType.Float, "GameplayCursorSize", "cursor size multiplier", 0.1, 2),
             new("AutoCursorSize", "false", SettingType.Bool, "AutoCursorSize", "scale the cursor with circle size"),
             new("HitLighting", "true", SettingType.Bool, "HitLighting", "hit lighting"),
@@ -138,6 +158,15 @@ namespace osu.Desktop.Render
                         case "rainbow": return "Rainbow";
                         case "color": case "colour": return "Color";
                         default: throw new ArgumentException($"{def.Key}: '{raw}' must be Skin, Rainbow or Color");
+                    }
+
+                case SettingType.BorderStyle:
+                    switch (raw.ToLowerInvariant())
+                    {
+                        case "none": return "None";
+                        case "corners": return "Corners";
+                        case "full": return "Full";
+                        default: throw new ArgumentException($"{def.Key}: '{raw}' must be None, Corners or Full");
                     }
 
                 case SettingType.Colour:

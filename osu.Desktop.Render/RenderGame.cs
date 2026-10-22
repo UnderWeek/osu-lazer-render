@@ -395,6 +395,8 @@ namespace osu.Desktop.Render
                 Console.WriteLine($"Render surface: {size.Width}x{size.Height}" + (size.Width != options.Width ? $" (downscaled to {options.Width}x{options.Height})" : string.Empty));
 
                 player = new RenderReplayPlayer(score, renderHost.Clock, onJudgement, options.Effective["ShowLeaderboard"] == "true", options.Effective["ShowHealthDisplay"] == "true", options.Effective["SkipIntro"] == "true", CursorEffectsConfig.FromSettings(options.Effective, options.Width));
+                player.HudSettings = options.Effective;
+                applyRulesetSettings();
                 screenStack.Push(player);
                 playerPushed = true;
                 return;
@@ -417,6 +419,33 @@ namespace osu.Desktop.Render
 
             if (wall.Elapsed.TotalSeconds > 120 && !captureStarted)
                 fail(new RenderException("Timed out waiting for gameplay to start."));
+        }
+
+        /// <summary>Gameplay visuals of the osu! ruleset (snaking, ripples, border, ...), set on the renderer's own ruleset config (its storage copy only).</summary>
+        private void applyRulesetSettings()
+        {
+            var cache = Dependencies.Get<osu.Game.Rulesets.IRulesetConfigCache>();
+
+            if (cache.GetConfigFor(new osu.Game.Rulesets.Osu.OsuRuleset()) is not osu.Game.Rulesets.Osu.Configuration.OsuRulesetConfigManager cfg)
+                return;
+
+            var eff = options.Effective;
+
+            void setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting s, string key)
+            {
+                // with UseUserSettings the user's own ruleset settings stay unless the key is set explicitly
+                if (options.UseUserSettings && options.Source[key] == "default") return;
+                cfg.SetValue(s, eff[key] == "true");
+            }
+
+            setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.SnakingInSliders, "SnakingInSliders");
+            setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.SnakingOutSliders, "SnakingOutSliders");
+            setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.ShowCursorRipples, "ShowCursorRipples");
+            setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.ShowCursorTrail, "ShowCursorTrail");
+            setBool(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.HitAnimations, "HitAnimations");
+
+            if (!(options.UseUserSettings && options.Source["PlayfieldBorderStyle"] == "default"))
+                cfg.SetValue(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.PlayfieldBorderStyle, Enum.Parse<osu.Game.Rulesets.UI.PlayfieldBorderStyle>(eff["PlayfieldBorderStyle"]));
         }
 
         private void onJudgement(osu.Game.Rulesets.Judgements.JudgementResult result)

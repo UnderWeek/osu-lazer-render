@@ -70,6 +70,14 @@ Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`),
 | Skin | default | `user` (твой текущий), `default` (argon), `classic`, либо имя скина (без учёта регистра) | `--skin`, список: `--list-skins` |
 | HUDVisibilityMode | Always | Always / Never / HideDuringGameplay | `--hud` |
 | ShowLeaderboard | true | левая панель со счётом | `--set` |
+| ShowScoreCounter / ShowAccuracyCounter / ShowComboCounter | true | счёт, точность, комбо (работает со всеми скинами, в т.ч. legacy) | `--set` |
+| ShowPerformanceCounter / ShowUnstableRate | true | счётчик PP / unstable rate | `--set` |
+| ShowHitErrorMeter / ShowSongProgress / ShowModDisplay | true | hit error meter, полоска прогресса песни, иконки модов | `--set` |
+| ShowJudgementCounter / ShowBpmCounter / ShowClicksPerSecond / ShowPlayerAvatar | true | счётчик оценок (300/100/50/miss), BPM, клики в секунду, аватар/флаг игрока (видны только если скин их содержит) | `--set` |
+| SnakingInSliders / SnakingOutSliders | true | слайдеры вползают / уползают (osu!std) | `--set` |
+| ShowJudgements | true | надписи 300/100/50/miss на поле (подсветка попаданий отдельно: `HitLighting`) | `--set` |
+| HitAnimations / ShowCursorTrail / ShowCursorRipples | true / true / false | анимации исчезновения кругов, шлейф курсора скина, круги от курсора при нажатии (osu!std) | `--set` |
+| PlayfieldBorderStyle | None | рамка игрового поля: None / Corners / Full | `--set` |
 | ShowKeyCounter | true | счётчик клавиш | `--set` |
 | ShowHealthDisplay | true | полоска HP | `--set` |
 | GameplayCursorSize / AutoCursorSize / HitLighting | 1.0 / false / true | курсор и подсветка попаданий | `--set` |
@@ -86,7 +94,7 @@ Requirements: .NET 10 SDK in `~/.dotnet`, `ffmpeg` (`/opt/homebrew/bin/ffmpeg`),
 
 Любую опцию можно задать из командной строки так: `--set BackgroundBlur=0.4`.
 
-Не реализовано (нет отдельного переключателя в этой версии osu!): счётчик PP, hit error meter и след курсора (это части скина/HUD; полностью скрыть HUD можно через `HUDVisibilityMode`).
+Элементы HUD скрываются по базовому типу компонента (прозрачность 0 на каждом кадре), поэтому работает с любым скином. Игровые настройки osu!std применяются к конфигу рулсета в хранилище рендерера (твоя папка osu! не трогается); с `UseUserSettings = true` значения, не заданные явно, остаются как в твоей игре. Полностью скрыть интерфейс - `HUDVisibilityMode = Never` (в GUI - переключатель "Скрыть всё").
 
 Примеры:
 
